@@ -1,23 +1,7 @@
-# Pull Request
+## Summary
 
-Thank you for your interest in contributing to EmberType!
+What problem does this solve? Link any related issue.
 
-## Description
+## Verification
 
-Please describe your changes.
-
-## Type of Change
-
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Documentation update
-- [ ] Other
-
-## Testing
-
-- [ ] I have tested these changes locally
-- [ ] All existing tests pass
-
----
-
-For more information, see [CONTRIBUTING.md](../CONTRIBUTING.md)
+Describe the steps or tests you ran, the result and anything you could not verify. Use fictional data in screenshots. Remove personal information, transcripts and credentials before submitting.

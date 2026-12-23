@@ -56,7 +56,7 @@ class WindowManager: NSObject {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.title = "EmberType Onboarding"
         window.isOpaque = false
-        window.minSize = NSSize(width: 900, height: 780)
+        window.minSize = NSSize(width: 820, height: 610)
         window.makeKeyAndOrderFront(nil)
     }
 

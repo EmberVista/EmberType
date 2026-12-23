@@ -8,14 +8,14 @@ let package = Package(
     name: "ETHarness",
     platforms: [.macOS(.v14)],
     dependencies: [
-        .package(url: "https://github.com/FluidInference/FluidAudio", revision: "ddee663c4a9806d4f139943b0978b0f0a961587b"),
+        .package(path: "../LocalSpeech"),
     ],
     targets: [
         .executableTarget(
             name: "ETHarness",
-            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]
+            dependencies: [.product(name: "LocalSpeech", package: "LocalSpeech")]
         ),
         .executableTarget(name: "ETDriver"),
-        .testTarget(name: "ETHarnessTests", dependencies: ["ETHarness"]),
+        .testTarget(name: "ETHarnessTests", dependencies: ["ETHarness", .product(name: "LocalSpeech", package: "LocalSpeech")]),
     ]
 )

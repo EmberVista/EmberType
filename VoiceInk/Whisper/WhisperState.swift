@@ -59,6 +59,7 @@ class WhisperState: NSObject, ObservableObject {
     }
     
     var whisperContext: WhisperContext?
+    weak var practice: PracticeSession?
     let recorder = Recorder()
     var recordedFile: URL? = nil
     let whisperPrompt = WhisperPrompt()
@@ -92,14 +93,17 @@ class WhisperState: NSObject, ObservableObject {
     let modelsDirectory: URL
     let recordingsDirectory: URL
     let enhancementService: AIEnhancementService?
-    var licenseViewModel: LicenseViewModel
+    let licenseViewModel: LicenseViewModel
     let logger = Logger(subsystem: "com.embervista.embertype", category: "WhisperState")
     var notchWindowManager: NotchWindowManager?
     var miniWindowManager: MiniWindowManager?
     
     // For model progress tracking
+    var modelTransfers: [String: UUID] = [:]
     @Published var downloadProgress: [String: Double] = [:]
-    @Published var parakeetDownloadStates: [String: Bool] = [:]
+    @Published var speechDownloads = Set<String>()
+    @Published var speechModelErrors: [String: String] = [:]
+    @Published var installedSpeechModels = Set<String>()
     
     init(modelContext: ModelContext, enhancementService: AIEnhancementService? = nil, licenseViewModel: LicenseViewModel) {
         self.modelContext = modelContext
@@ -126,6 +130,7 @@ class WhisperState: NSObject, ObservableObject {
         createModelsDirectoryIfNeeded()
         createRecordingsDirectoryIfNeeded()
         loadAvailableModels()
+        refreshSpeechModels()
         loadCurrentTranscriptionModel()
         refreshAllAvailableModels()
 
@@ -156,6 +161,13 @@ class WhisperState: NSObject, ObservableObject {
                         audioFileURL: recordedFile.absoluteString,
                         transcriptionStatus: .pending
                     )
+                    if TranscriptionDelivery.immediate {
+                        defer { TranscriptionDelivery.discardCopy(recordedFile.absoluteString) }
+                        await transcribeAudio(on: transcription)
+                        return
+                    }
+                    TranscriptionDelivery.inProgress.insert(transcription.id)
+                    defer { TranscriptionDelivery.inProgress.remove(transcription.id) }
                     modelContext.insert(transcription)
                     try? modelContext.save()
                     NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
@@ -174,33 +186,7 @@ class WhisperState: NSObject, ObservableObject {
                 }
             }
         } else {
-            licenseViewModel.refreshLicenseState()
-            let licenseToCheck = licenseViewModel
-            Task {
-                await licenseToCheck.revalidateIfDue()
-                await MinimumVersion.refreshIfDue()
-            }
-            if MinimumVersion.isUpdateRequired {
-                await MainActor.run {
-                    NotificationManager.shared.showNotification(
-                        title: "Update required — install the latest EmberType",
-                        type: .warning
-                    )
-                    NotificationCenter.default.post(name: .updateRequired, object: nil)
-                }
-                return
-            }
-            if case .trialExpired = licenseViewModel.licenseState {
-                await MainActor.run {
-                    NotificationManager.shared.showNotification(
-                        title: "Trial expired — upgrade to EmberType Pro",
-                        type: .warning
-                    )
-                    licenseViewModel.openPurchaseLink(source: .trialExpired)
-                }
-                return
-            }
-
+            guard serviceRegistry.mayBegin() else { return }
             guard currentTranscriptionModel != nil else {
                 await MainActor.run {
                     NotificationManager.shared.showNotification(
@@ -220,6 +206,7 @@ class WhisperState: NSObject, ObservableObject {
                             let permanentURL = self.recordingsDirectory.appendingPathComponent(fileName)
                             self.recordedFile = permanentURL
 
+                            try self.serviceRegistry.requireActiveLicense()
                             try await self.recorder.startRecording(toOutputFile: permanentURL)
 
                             await MainActor.run {
@@ -229,9 +216,13 @@ class WhisperState: NSObject, ObservableObject {
                             // Detect and apply Power Mode for current app/website in background
                             Task {
                                 await ActiveWindowService.shared.applyConfiguration(powerModeId: powerModeId)
+                                guard self.recordingState == .recording, self.recordedFile == permanentURL,
+                                      let enhancement = self.enhancementService, enhancement.isEnhancementEnabled else { return }
+                                enhancement.captureClipboardContext()
+                                await enhancement.captureScreenContext()
                             }
 
-                            // Load model and capture context in background without blocking
+                            // Load the model independently of optional enhancement context.
                             Task.detached { [weak self] in
                                 guard let self = self else { return }
 
@@ -245,16 +236,10 @@ class WhisperState: NSObject, ObservableObject {
                                             await self.logger.error("❌ Model loading failed: \(error.localizedDescription)")
                                         }
                                     }
-                                } else if let parakeetModel = await self.currentTranscriptionModel as? ParakeetModel {
-                                    try? await self.serviceRegistry.parakeetTranscriptionService.loadModel(for: parakeetModel)
+                                } else if let speechModel = await self.currentTranscriptionModel as? CoreMLSpeechModel {
+                                    try? await self.serviceRegistry.coreMLTranscriptionService.loadModel(for: speechModel)
                                 }
 
-                                if let enhancementService = await self.enhancementService {
-                                    await MainActor.run {
-                                        enhancementService.captureClipboardContext()
-                                    }
-                                    await enhancementService.captureScreenContext()
-                                }
                             }
 
                         } catch {
@@ -282,6 +267,9 @@ class WhisperState: NSObject, ObservableObject {
             await MainActor.run {
                 recordingState = .idle
             }
+            transcription.enhancedText = nil
+            transcription.aiRequestSystemMessage = nil
+            transcription.aiRequestUserMessage = nil
             transcription.text = "Transcription Failed: Invalid audio file URL"
             transcription.transcriptionStatus = TranscriptionStatus.failed.rawValue
             try? modelContext.save()
@@ -333,9 +321,7 @@ class WhisperState: NSObject, ObservableObject {
 
             let transcriptionStart = Date()
             var text = try await serviceRegistry.transcribeDictation(audioURL: url, model: model)
-            logger.notice("📝 Raw transcript: \(text, privacy: .public)")
             text = TranscriptionOutputFilter.filter(text)
-            logger.notice("📝 Output filter result: \(text, privacy: .public)")
             let transcriptionDuration = Date().timeIntervalSince(transcriptionStart)
 
             let powerModeManager = PowerModeManager.shared
@@ -352,11 +338,9 @@ class WhisperState: NSObject, ObservableObject {
                 cursorSurroundings = CursorContextService.surroundingText()
                 let position = CursorContextService.position(after: cursorSurroundings?.before)
                 text = SpokenPunctuationProcessor.process(text, capitalizeFirstWord: position == .sentenceStart)
-                logger.notice("📝 Spoken punctuation (\(String(describing: position), privacy: .public)): \(text, privacy: .public)")
             } else {
                 if UserDefaults.standard.object(forKey: "IsTextFormattingEnabled") as? Bool ?? true {
                     text = WhisperTextFormatter.format(text)
-                    logger.notice("📝 Formatted transcript: \(text, privacy: .public)")
                 }
                 // Inserting into the middle of a sentence: fit the text in at paste time.
                 let surroundings = CursorContextService.surroundingText()
@@ -367,11 +351,11 @@ class WhisperState: NSObject, ObservableObject {
             }
 
             text = WordReplacementService.shared.applyReplacements(to: text, using: modelContext)
-            logger.notice("📝 WordReplacement: \(text, privacy: .public)")
 
             let audioAsset = AVURLAsset(url: url)
             let actualDuration = (try? CMTimeGetSeconds(await audioAsset.load(.duration))) ?? 0.0
             
+            try serviceRegistry.requireActiveLicense()
             transcription.text = text
             transcription.duration = actualDuration
             transcription.transcriptionModelName = model.displayName
@@ -380,8 +364,8 @@ class WhisperState: NSObject, ObservableObject {
             transcription.powerModeEmoji = powerModeEmoji
             finalPastedText = text
             
-            if let enhancementService = enhancementService, enhancementService.isConfigured {
-                let detectionResult = await promptDetectionService.analyzeText(text, with: enhancementService)
+            if let enhancementService, enhancementService.isEnhancementEnabled, enhancementService.isConfigured {
+                let detectionResult = promptDetectionService.analyzeText(text, with: enhancementService)
                 promptDetectionResult = detectionResult
                 await promptDetectionService.applyDetectionResult(detectionResult, to: enhancementService)
             }
@@ -392,11 +376,11 @@ class WhisperState: NSObject, ObservableObject {
                 if await checkCancellationAndCleanup() { return }
 
                 await MainActor.run { self.recordingState = .enhancing }
+                try serviceRegistry.requireActiveLicense()
                 let textForAI = promptDetectionResult?.processedText ?? text
                 
                 do {
                     let (enhancedText, enhancementDuration, promptName) = try await enhancementService.enhance(textForAI)
-                    logger.notice("📝 AI enhancement: \(enhancedText, privacy: .public)")
                     transcription.enhancedText = enhancedText
                     transcription.aiEnhancementModelName = enhancementService.getAIService()?.currentModel
                     transcription.promptName = promptName
@@ -405,12 +389,14 @@ class WhisperState: NSObject, ObservableObject {
                     transcription.aiRequestUserMessage = enhancementService.lastUserMessageSent
                     finalPastedText = enhancedText
                 } catch {
-                    transcription.enhancedText = "Enhancement failed: \(error)"
+                    transcription.enhancedText = nil
+                    NotificationManager.shared.showNotification(title: "Enhancement unavailable. Using the original dictation.", type: .error)
                   
                     if await checkCancellationAndCleanup() { return }
                 }
             }
 
+            try serviceRegistry.requireActiveLicense()
             transcription.transcriptionStatus = TranscriptionStatus.completed.rawValue
 
         } catch {
@@ -418,26 +404,32 @@ class WhisperState: NSObject, ObservableObject {
             let recoverySuggestion = (error as? LocalizedError)?.recoverySuggestion ?? ""
             let fullErrorText = recoverySuggestion.isEmpty ? errorDescription : "\(errorDescription) \(recoverySuggestion)"
 
+            transcription.enhancedText = nil
+            transcription.aiRequestSystemMessage = nil
+            transcription.aiRequestUserMessage = nil
             transcription.text = "Transcription Failed: \(fullErrorText)"
             transcription.transcriptionStatus = TranscriptionStatus.failed.rawValue
         }
 
-        // --- Finalize and save ---
-        try? modelContext.save()
-        
-        if transcription.transcriptionStatus == TranscriptionStatus.completed.rawValue {
-            NotificationCenter.default.post(name: .transcriptionCompleted, object: transcription)
+        // The in-memory result is still pasted when History is disabled.
+        let complete = transcription.transcriptionStatus == TranscriptionStatus.completed.rawValue
+        if transcription.modelContext != nil {
+            try? modelContext.save()
+            TranscriptionDelivery.inProgress.remove(transcription.id)
+            if complete {
+                NotificationCenter.default.post(name: .transcriptionCompleted, object: transcription)
+            }
         }
 
         if await checkCancellationAndCleanup() { return }
 
-        if var textToPaste = finalPastedText, transcription.transcriptionStatus == TranscriptionStatus.completed.rawValue {
+        if var textToPaste = finalPastedText, complete {
             // After AI enhancement too, which may have added its own period.
             if fitsMidSentence {
                 textToPaste = SpokenPunctuationProcessor.fitMidSentence(textToPaste)
-                logger.notice("📝 Mid-sentence insert: \(textToPaste, privacy: .public)")
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                guard (try? self.serviceRegistry.requireActiveLicense()) != nil else { return }
                 var leading = ""
                 var trailing = (UserDefaults.standard.object(forKey: "AppendTrailingSpace") as? Bool ?? true) ? " " : ""
                 if let cursorSurroundings {
@@ -445,15 +437,8 @@ class WhisperState: NSObject, ObservableObject {
                     if CursorContextService.needsLeadingSpace(before: cursorSurroundings.before, text: textToPaste) { leading = " " }
                     if !CursorContextService.needsTrailingSpace(after: cursorSurroundings.after, text: textToPaste) { trailing = "" }
                 }
-                CursorPaster.pasteAtCursor(leading + textToPaste + trailing)
-
-                let powerMode = PowerModeManager.shared
-                if let activeConfig = powerMode.currentActiveConfiguration, activeConfig.isAutoSendEnabled {
-                    // Slight delay to ensure the paste operation completes
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        CursorPaster.pressEnter()
-                    }
-                }
+                let autoSend = PowerModeManager.shared.currentActiveConfiguration?.isAutoSendEnabled == true
+                CursorPaster.pasteAtCursor(leading + textToPaste + trailing, autoSend: autoSend)
             }
         }
 

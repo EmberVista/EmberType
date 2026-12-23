@@ -5,6 +5,12 @@ import LaunchAtLogin
 import AVFoundation
 
 struct SettingsView: View {
+    var shortcutsOnly = false
+    @AppStorage("EmberShowGrid") private var showGrid = true
+    @AppStorage("EmberShowUsage") private var showUsage = true
+    @AppStorage("EmberShowPreviews") private var showPreviews = false
+    @AppStorage(SpokenPunctuationProcessor.settingKey) private var spokenPunctuation = false
+    @State private var showReference = false
     @EnvironmentObject private var updaterViewModel: UpdaterViewModel
     @EnvironmentObject private var menuBarManager: MenuBarManager
     @EnvironmentObject private var hotkeyManager: HotkeyManager
@@ -28,14 +34,61 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
+                EmberHeading(shortcutsOnly ? "Shortcuts" : "Settings") {
+                    if shortcutsOnly {
+                        Button("Shortcut reference") { showReference = true }
+                            .buttonStyle(EmberButtonStyle())
+                    } else {
+                        Button("Usage and help") { visit(.usage) }.buttonStyle(EmberButtonStyle(kind: .link))
+                    }
+                }
+                .padding(.bottom, -14)
+                if shortcutsOnly {
+                    shortcutControls
+                } else {
+                    preferences
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 24)
+        }
+        .background(Ember.page)
+        .sheet(isPresented: $showReference) {
+            VStack {
+                KeyboardShortcutsListView()
+                Button("Done") { showReference = false }.keyboardShortcut(.cancelAction).padding()
+            }
+        }
+        .onAppear {
+            isCustomCancelEnabled = KeyboardShortcuts.getShortcut(for: .cancelRecorder) != nil
+        }
+        .alert("Reset Onboarding", isPresented: $showResetOnboardingAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Reset", role: .destructive) {
+                // Defer state change to avoid layout issues while alert dismisses
+                DispatchQueue.main.async {
+                    hasCompletedOnboarding = false
+                }
+            }
+        } message: {
+            Text("Are you sure you want to reset the onboarding? You'll see the introduction screens again the next time you launch the app.")
+        }
+    }
+
+    private func visit(_ route: ViewType) {
+        NotificationCenter.default.post(name: .navigateToDestination, object: nil, userInfo: ["destination": route.rawValue])
+    }
+
+    @ViewBuilder
+    private var shortcutControls: some View {
                 SettingsSection(
                     icon: "command.circle",
-                    title: "EmberType Shortcuts",
-                    subtitle: "Choose how you want to trigger EmberType"
+                    title: "Dictation shortcut",
+                    subtitle: "Hold to talk and release to type. Tap to start and tap again to stop."
                 ) {
                     VStack(alignment: .leading, spacing: 18) {
                         hotkeyView(
-                            title: "Hotkey 1",
+                            title: "Primary shortcut",
                             binding: $hotkeyManager.selectedHotkey1,
                             shortcutName: .toggleMiniRecorder
                         )
@@ -43,7 +96,7 @@ struct SettingsView: View {
                         if hotkeyManager.selectedHotkey2 != .none {
                             Divider()
                             hotkeyView(
-                                title: "Hotkey 2",
+                                title: "Second shortcut",
                                 binding: $hotkeyManager.selectedHotkey2,
                                 shortcutName: .toggleMiniRecorder2,
                                 isRemovable: true,
@@ -59,29 +112,25 @@ struct SettingsView: View {
                                 Button(action: {
                                     withAnimation { hotkeyManager.selectedHotkey2 = .rightOption }
                                 }) {
-                                    Label("Add another hotkey", systemImage: "plus.circle.fill")
+                                    Label("Add a second shortcut", systemImage: "plus.circle.fill")
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundColor(.accentColor)
+                                .foregroundStyle(Ember.ink)
                             }
                         }
 
-                        Text("Quick tap to start hands-free recording (tap again to stop). Press and hold for push-to-talk (release to stop recording).")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
                 SettingsSection(
                     icon: "keyboard.badge.ellipsis",
-                    title: "Other App Shortcuts",
-                    subtitle: "Additional shortcuts for EmberType"
+                    title: "Other shortcuts",
+                    subtitle: "Reuse recent dictation or change how you stop recording."
                 ) {
                     VStack(alignment: .leading, spacing: 18) {
                         // Paste Last Transcript (Original)
                         HStack(spacing: 12) {
-                            Text("Paste Last Transcript(Original)")
+                            Text("Paste original transcript")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                             
@@ -89,7 +138,7 @@ struct SettingsView: View {
                                 .controlSize(.small)
                             
                             InfoTip(
-                                title: "Paste Last Transcript(Original)",
+                                title: "Paste original transcript",
                                 message: "Shortcut for pasting the most recent transcription."
                             )
                             
@@ -98,7 +147,7 @@ struct SettingsView: View {
 
                         // Paste Last Transcript (Enhanced)
                         HStack(spacing: 12) {
-                            Text("Paste Last Transcript(Enhanced)")
+                            Text("Paste enhanced transcript")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                             
@@ -106,7 +155,7 @@ struct SettingsView: View {
                                 .controlSize(.small)
                             
                             InfoTip(
-                                title: "Paste Last Transcript(Enhanced)",
+                                title: "Paste enhanced transcript",
                                 message: "Pastes the enhanced transcript if available, otherwise falls back to the original."
                             )
                             
@@ -115,9 +164,9 @@ struct SettingsView: View {
 
                         
 
-                        // Retry Last Transcription
+                        // Retry last transcription
                         HStack(spacing: 12) {
-                            Text("Retry Last Transcription")
+                            Text("Retry last transcription")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
 
@@ -125,7 +174,7 @@ struct SettingsView: View {
                                 .controlSize(.small)
 
                             InfoTip(
-                                title: "Retry Last Transcription",
+                                title: "Retry last transcription",
                                 message: "Re-transcribe the last recorded audio using the current model and copy the result."
                             )
 
@@ -195,10 +244,45 @@ struct SettingsView: View {
                     }
                 }
 
+    }
+
+    @ViewBuilder
+    private var preferences: some View {
+        VStack(spacing: 0) {
+            ForEach([ViewType.audioInput, .permissions, .shortcuts], id: \.self) { route in
+                Button { visit(route) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: route.icon).frame(width: 22).foregroundStyle(Ember.ink)
+                        Text(route.title).fontWeight(.medium)
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(Ember.secondary).font(.caption)
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if route != .shortcuts { Divider() }
+            }
+        }.padding(.horizontal, 16).emberPanel()
+
+        SettingsSection(icon: "house", title: "Home", subtitle: "Choose what appears when you open EmberType") {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Show recent transcript previews", isOn: $showPreviews)
+                Toggle("Show usage summary", isOn: $showUsage)
+                Toggle("Show waveform grid", isOn: $showGrid)
+            }
+        }
+        SettingsSection(icon: "lock.shield", title: "Data & Privacy", subtitle: "Choose how long to keep transcripts and recordings") {
+            AudioCleanupSettingsView()
+        }
+        SettingsSection(icon: "textformat", title: "Punctuation", subtitle: "Choose how EmberType adds punctuation") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Spoken punctuation only", isOn: $spokenPunctuation)
+                Text("Say “comma”, “period” or “new paragraph” to add punctuation yourself. Leave this off for automatic formatting.")
+                    .settingsDescription()
+            }
+        }
                 SettingsSection(
                     icon: "speaker.wave.2.bubble.left.fill",
-                    title: "Recording Feedback",
-                    subtitle: "Customize app & system feedback"
+                    title: "Recording feedback",
+                    subtitle: "Adjust sounds and media playback while recording"
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
                         ExpandableToggleSection(
@@ -250,7 +334,7 @@ struct SettingsView: View {
                         ExpandableToggleSection(
                             section: .clipboardRestore,
                             title: "Restore clipboard after paste",
-                            helpText: "When enabled, EmberType will restore your original clipboard content after pasting the transcription.",
+                            helpText: "Restore the original clipboard after dictation. If you copy something new before the delay ends, EmberType keeps your newer copy.",
                             isEnabled: $restoreClipboardAfterPaste,
                             expandedSections: $expandedSections
                         ) {
@@ -361,14 +445,6 @@ struct SettingsView: View {
                 }
 
                 SettingsSection(
-                    icon: "lock.shield",
-                    title: "Data & Privacy",
-                    subtitle: "Control transcript history and storage"
-                ) {
-                    AudioCleanupSettingsView()
-                }
-                
-                SettingsSection(
                     icon: "arrow.up.arrow.down.circle",
                     title: "Data Management",
                     subtitle: "Import or export your settings"
@@ -422,27 +498,8 @@ struct SettingsView: View {
                 ) {
                     DiagnosticsSettingsView()
                 }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 6)
-        }
-        .background(Color(NSColor.controlBackgroundColor))
-        .onAppear {
-            isCustomCancelEnabled = KeyboardShortcuts.getShortcut(for: .cancelRecorder) != nil
-        }
-        .alert("Reset Onboarding", isPresented: $showResetOnboardingAlert) {
-            Button("Cancel", role: .cancel) { }
-            Button("Reset", role: .destructive) {
-                // Defer state change to avoid layout issues while alert dismisses
-                DispatchQueue.main.async {
-                    hasCompletedOnboarding = false
-                }
-            }
-        } message: {
-            Text("Are you sure you want to reset the onboarding? You'll see the introduction screens again the next time you launch the app.")
-        }
     }
-    
+
     @ViewBuilder
     private func hotkeyView(
         title: String,
@@ -555,7 +612,7 @@ struct SettingsSection<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CardBackground(isSelected: showWarning, useAccentGradientWhenSelected: true))
+        .emberPanel(showWarning ? Ember.selection : Ember.panel)
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard)
                 .stroke(showWarning ? Color.red.opacity(0.5) : Color.clear, lineWidth: 1)

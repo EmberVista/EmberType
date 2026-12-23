@@ -2,51 +2,12 @@ import Foundation
 import os
 import Zip
 import SwiftUI
-import Atomics
-
 
 struct WhisperModel: Identifiable {
     let id = UUID()
     let name: String
     let url: URL
     var coreMLEncoderURL: URL? // Path to the unzipped .mlmodelc directory
-    var isCoreMLDownloaded: Bool { coreMLEncoderURL != nil }
-    
-    var downloadURL: String {
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(filename)"
-    }
-    
-    var filename: String {
-        "\(name).bin"
-    }
-    
-    // Core ML related properties
-    var coreMLZipDownloadURL: String? {
-        // Only non-quantized models have Core ML versions
-        guard !name.contains("q5") && !name.contains("q8") else { return nil }
-        return "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(name)-encoder.mlmodelc.zip"
-    }
-    
-    var coreMLEncoderDirectoryName: String? {
-        guard coreMLZipDownloadURL != nil else { return nil }
-        return "\(name)-encoder.mlmodelc"
-    }
-}
-
-private class TaskDelegate: NSObject, URLSessionTaskDelegate {
-    private let continuation: CheckedContinuation<Void, Never>
-    private let finished = ManagedAtomic(false)
-
-    init(_ continuation: CheckedContinuation<Void, Never>) {
-        self.continuation = continuation
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        // Ensure continuation is resumed only once, even if called multiple times
-        if finished.exchange(true, ordering: .acquiring) == false {
-            continuation.resume()
-        }
-    }
 }
 
 // MARK: - Model Management Extension
@@ -100,179 +61,69 @@ extension WhisperState {
     
     // MARK: - Model Download & Management
     
-    /// Helper function to download a file from a URL with progress tracking
-    private func downloadFileWithProgress(from url: URL, progressKey: String) async throws -> Data {
-        let destinationURL = modelsDirectory.appendingPathComponent(UUID().uuidString)
 
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
-            // Guard to prevent double resume
-            let finished = ManagedAtomic(false)
-
-            func finishOnce(_ result: Result<Data, Error>) {
-                if finished.exchange(true, ordering: .acquiring) == false {
-                    continuation.resume(with: result)
-                }
-            }
-
-            let task = URLSession.shared.downloadTask(with: url) { tempURL, response, error in
-                if let error = error {
-                    finishOnce(.failure(error))
-                    return
-                }
-
-                guard let httpResponse = response as? HTTPURLResponse,
-                      (200...299).contains(httpResponse.statusCode),
-                      let tempURL = tempURL else {
-                    finishOnce(.failure(URLError(.badServerResponse)))
-                    return
-                }
-
-                do {
-                    // Move the downloaded file to the final destination
-                    try FileManager.default.moveItem(at: tempURL, to: destinationURL)
-
-                    // Read the file in chunks to avoid memory pressure
-                    let data = try Data(contentsOf: destinationURL, options: .mappedIfSafe)
-                    finishOnce(.success(data))
-
-                    // Clean up the temporary file
-                    try? FileManager.default.removeItem(at: destinationURL)
-                } catch {
-                    finishOnce(.failure(error))
-                }
-            }
-
-            task.resume()
-
-            var lastUpdateTime = Date()
-            var lastProgressValue: Double = 0
-
-            let observation = task.progress.observe(\.fractionCompleted) { progress, _ in
-                let currentTime = Date()
-                let timeSinceLastUpdate = currentTime.timeIntervalSince(lastUpdateTime)
-                let currentProgress = round(progress.fractionCompleted * 100) / 100
-
-                if timeSinceLastUpdate >= 0.5 && abs(currentProgress - lastProgressValue) >= 0.01 {
-                    lastUpdateTime = currentTime
-                    lastProgressValue = currentProgress
-
-                    DispatchQueue.main.async {
-                        self.downloadProgress[progressKey] = currentProgress
-                    }
-                }
-            }
-
-            Task {
-                await withTaskCancellationHandler {
-                    observation.invalidate()
-                    // Also ensure continuation is resumed with cancellation if task is cancelled
-                    if finished.exchange(true, ordering: .acquiring) == false {
-                        continuation.resume(throwing: CancellationError())
-                    }
-                } operation: {
-                    await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in }
-                }
-            }
-        }
-    }
     func downloadModel(_ model: LocalModel) async {
-        guard let url = URL(string: model.downloadURL) else { return }
-        await performModelDownload(model, url)
-    }
-    
-    private func performModelDownload(_ model: LocalModel, _ url: URL) async {
+        let name = model.name
+        let main = name + "_main"
+        let core = name + "_coreml"
+        guard modelTransfers[name] == nil, !availableModels.contains(where: { $0.name == name }) else { return }
+        let token = UUID()
+        modelTransfers[name] = token
+        speechModelErrors[name] = nil
+        downloadProgress[main] = 0
+        defer {
+            modelTransfers[name] = nil
+            downloadProgress[main] = nil
+            downloadProgress[core] = nil
+        }
         do {
-            var whisperModel = try await downloadMainModel(model, from: url)
-            
-            if let coreMLZipURL = whisperModel.coreMLZipDownloadURL,
-               let coreMLURL = URL(string: coreMLZipURL) {
-                whisperModel = try await downloadAndSetupCoreMLModel(for: whisperModel, from: coreMLURL)
-            }
-            
-            availableModels.append(whisperModel)
-            self.downloadProgress.removeValue(forKey: model.name + "_main")
-
-            if shouldWarmup(model) {
+            guard let manifest = WhisperModelDownload.Manifest.bundled else { throw URLError(.badURL) }
+            let folder = modelsDirectory
+            let encoder = try await WhisperModelDownload.install(
+                name: name, directory: folder, withEncoder: model.usesWhisperEncoder,
+                download: { [weak self] filename, target in
+                    guard let self else { throw CancellationError() }
+                    let url = try manifest.url(for: filename)
+                    guard let checksum = manifest.files[filename] else { throw URLError(.badURL) }
+                    let key = filename.hasSuffix(".zip") ? core : main
+                    await self.updateDownload(name, token, key, 0)
+                    try await WhisperModelDownload.fetch(url, to: target, checksum: checksum) { [weak self] value in
+                        Task { @MainActor in self?.updateDownload(name, token, key, value) }
+                    }
+                    await self.updateDownload(name, token, key, 1)
+                },
+                unpack: { archive, folder in
+                    try Zip.unzipFile(archive, destination: folder, overwrite: false, password: nil)
+                })
+            let downloaded = WhisperModel(name: name, url: folder.appendingPathComponent(model.filename),
+                                          coreMLEncoderURL: encoder)
+            availableModels.append(downloaded)
+            if model.usesWhisperEncoder {
                 WhisperModelWarmupCoordinator.shared.scheduleWarmup(for: model, whisperState: self)
             }
+        } catch is CancellationError {
+            return
         } catch {
-            handleModelDownloadError(model, error)
-        }
-    }
-    
-    private func downloadMainModel(_ model: LocalModel, from url: URL) async throws -> WhisperModel {
-        let progressKeyMain = model.name + "_main"
-        let data = try await downloadFileWithProgress(from: url, progressKey: progressKeyMain)
-        
-        let destinationURL = modelsDirectory.appendingPathComponent(model.filename)
-        try data.write(to: destinationURL)
-        
-        return WhisperModel(name: model.name, url: destinationURL)
-    }
-    
-    private func downloadAndSetupCoreMLModel(for model: WhisperModel, from url: URL) async throws -> WhisperModel {
-        let progressKeyCoreML = model.name + "_coreml"
-        let coreMLData = try await downloadFileWithProgress(from: url, progressKey: progressKeyCoreML)
-        
-        let coreMLZipPath = modelsDirectory.appendingPathComponent("\(model.name)-encoder.mlmodelc.zip")
-        try coreMLData.write(to: coreMLZipPath)
-        
-        return try await unzipAndSetupCoreMLModel(for: model, zipPath: coreMLZipPath, progressKey: progressKeyCoreML)
-    }
-    
-    private func unzipAndSetupCoreMLModel(for model: WhisperModel, zipPath: URL, progressKey: String) async throws -> WhisperModel {
-        let coreMLDestination = modelsDirectory.appendingPathComponent("\(model.name)-encoder.mlmodelc")
-        
-        try? FileManager.default.removeItem(at: coreMLDestination)
-        try await unzipCoreMLFile(zipPath, to: modelsDirectory)
-        return try verifyAndCleanupCoreMLFiles(model, coreMLDestination, zipPath, progressKey)
-    }
-    
-    private func unzipCoreMLFile(_ zipPath: URL, to destination: URL) async throws {
-        let finished = ManagedAtomic(false)
-
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            func finishOnce(_ result: Result<Void, Error>) {
-                if finished.exchange(true, ordering: .acquiring) == false {
-                    continuation.resume(with: result)
-                }
-            }
-
-            do {
-                try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-                try Zip.unzipFile(zipPath, destination: destination, overwrite: true, password: nil)
-                finishOnce(.success(()))
-            } catch {
-                finishOnce(.failure(error))
+            switch (error as NSError).code {
+            case NSURLErrorCancelled:
+                break
+            case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut:
+                speechModelErrors[name] = "The download stopped. Check your connection and try again."
+            case NSURLErrorCannotDecodeContentData:
+                speechModelErrors[name] = "EmberType couldn’t verify the download. Try again before using this model."
+            case NSFileWriteOutOfSpaceError:
+                speechModelErrors[name] = "Make room on your Mac, then try downloading this model again."
+            default:
+                speechModelErrors[name] = "EmberType couldn’t install this model. Try the download again."
             }
         }
     }
-    
-    private func verifyAndCleanupCoreMLFiles(_ model: WhisperModel, _ destination: URL, _ zipPath: URL, _ progressKey: String) throws -> WhisperModel {
-        var model = model
-        
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: destination.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            try? FileManager.default.removeItem(at: zipPath)
-            throw WhisperStateError.unzipFailed
-        }
-        
-        try? FileManager.default.removeItem(at: zipPath)
-        model.coreMLEncoderURL = destination
-        self.downloadProgress.removeValue(forKey: progressKey)
-        
-        return model
+
+    private func updateDownload(_ name: String, _ token: UUID, _ key: String, _ value: Double) {
+        guard modelTransfers[name] == token else { return }
+        downloadProgress[key] = max(downloadProgress[key] ?? 0, value)
     }
 
-    private func shouldWarmup(_ model: LocalModel) -> Bool {
-        !model.name.contains("q5") && !model.name.contains("q8")
-    }
-    
-    private func handleModelDownloadError(_ model: LocalModel, _ error: Error) {
-        self.downloadProgress.removeValue(forKey: model.name + "_main")
-        self.downloadProgress.removeValue(forKey: model.name + "_coreml")
-    }
-    
     func deleteModel(_ model: WhisperModel) async {
         do {
             // Delete main model file
@@ -358,11 +209,11 @@ extension WhisperState {
 
         // Build a destination URL inside the app-managed models directory
         let baseName = sourceURL.deletingPathExtension().lastPathComponent
-        var destinationURL = modelsDirectory.appendingPathComponent("\(baseName).bin")
+        let destinationURL = modelsDirectory.appendingPathComponent("\(baseName).bin")
 
         // Do not rename on collision; simply notify the user and abort
         if FileManager.default.fileExists(atPath: destinationURL.path) {
-            await NotificationManager.shared.showNotification(
+            NotificationManager.shared.showNotification(
                 title: "A model named \(baseName).bin already exists",
                 type: .warning,
                 duration: 4.0
@@ -383,14 +234,14 @@ extension WhisperState {
                 allAvailableModels.append(imported)
             }
 
-            await NotificationManager.shared.showNotification(
+            NotificationManager.shared.showNotification(
                 title: "Imported \(destinationURL.lastPathComponent)",
                 type: .success,
                 duration: 3.0
             )
         } catch {
             logError("Failed to import local model", error)
-            await NotificationManager.shared.showNotification(
+            NotificationManager.shared.showNotification(
                 title: "Failed to import model: \(error.localizedDescription)",
                 type: .error,
                 duration: 5.0

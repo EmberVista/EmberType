@@ -5,25 +5,24 @@ import UniformTypeIdentifiers
 
 enum ModelFilter: String, CaseIterable, Identifiable {
     case recommended = "Recommended"
-    case local = "Local"
-    // Cloud and Custom hidden for EmberType (100% offline)
-    // case cloud = "Cloud"
-    // case custom = "Custom"
+    case installed = "Installed"
+    case local = "All models"
     var id: String { self.rawValue }
 }
 
 struct ModelManagementView: View {
     @ObservedObject var whisperState: WhisperState
     @State private var customModelToEdit: CustomCloudModel?
-    @StateObject private var aiService = AIService()
     @StateObject private var customModelManager = CustomModelManager.shared
     @EnvironmentObject private var enhancementService: AIEnhancementService
     @Environment(\.modelContext) private var modelContext
-    @StateObject private var whisperPrompt = WhisperPrompt()
     @ObservedObject private var warmupCoordinator = WhisperModelWarmupCoordinator.shared
 
     @State private var selectedFilter: ModelFilter = .recommended
     @State private var isShowingSettings = false
+    @State private var comparing = false
+    @State private var guideSelection: String?
+    @AppStorage("SelectedLanguage") private var selectedLanguage = "en"
     
     // State for the unified alert
     @State private var isShowingDeleteAlert = false
@@ -33,17 +32,40 @@ struct ModelManagementView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // Intel Mac warning removed - EmberType is offline-only, no cloud fallback
+            VStack(alignment: .leading, spacing: 18) {
+                EmberHeading("Speech models") {
+                    Button("Import Whisper…") { presentImportPanel() }
+                        .buttonStyle(EmberButtonStyle(kind: .link))
+                    Button {
+                        isShowingSettings.toggle()
+                    } label: {
+                        Label(isShowingSettings ? "Back to models" : "Model settings", systemImage: isShowingSettings ? "chevron.left" : "slider.horizontal.3")
+                    }.buttonStyle(EmberButtonStyle())
+                }.padding(.bottom, -10)
 
-                defaultModelSection
-                languageSelectionSection
-                availableModelsSection
+                if isShowingSettings {
+                    LanguageSelectionView(whisperState: whisperState, displayMode: .full, whisperPrompt: whisperState.whisperPrompt)
+                    Divider()
+                    ModelSettingsView(whisperPrompt: whisperState.whisperPrompt)
+                } else {
+                    defaultModelSection
+                    availableModelsSection
+                }
             }
-            .padding(40)
+            .padding(.horizontal, 28).padding(.bottom, 28)
+        }
+        .onAppear { whisperState.refreshSpeechModels() }
+        .sheet(isPresented: $comparing) {
+            if let guide = ModelGuide.bundled {
+                ModelGuideView(guide: guide, language: selectedLanguage) { id in
+                    selectedFilter = .local
+                    guideSelection = id
+                    comparing = false
+                }
+            }
         }
         .frame(minWidth: 600, minHeight: 500)
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Ember.page)
         .alert(isPresented: $isShowingDeleteAlert) {
             Alert(
                 title: Text(alertTitle),
@@ -55,72 +77,59 @@ struct ModelManagementView: View {
     }
     
     private var defaultModelSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Default Model")
-                .font(.headline)
-                .foregroundColor(.secondary)
-            Text(whisperState.currentTranscriptionModel?.displayName ?? "No model selected")
-                .font(.title2)
-                .fontWeight(.bold)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CardBackground(isSelected: false))
-        .cornerRadius(10)
-    }
-    
-    private var languageSelectionSection: some View {
-        LanguageSelectionView(whisperState: whisperState, displayMode: .full, whisperPrompt: whisperPrompt)
-    }
-    
-    private var availableModelsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                // Modern compact pill switcher
-                HStack(spacing: 12) {
-                    ForEach(ModelFilter.allCases, id: \.self) { filter in
-                        Button(action: {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                selectedFilter = filter
-                                isShowingSettings = false
-                            }
-                        }) {
-                            Text(filter.rawValue)
-                                .font(.system(size: 14, weight: selectedFilter == filter ? .semibold : .medium))
-                                .foregroundColor(selectedFilter == filter ? .primary : .primary.opacity(0.7))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                                .background(
-                                    CardBackground(isSelected: selectedFilter == filter, cornerRadius: 22)
-                                )
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-                
-                Spacer()
-                
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isShowingSettings.toggle()
-                    }
-                }) {
-                    Image(systemName: "gear")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(isShowingSettings ? .accentColor : .primary.opacity(0.7))
-                        .padding(12)
-                        .background(
-                            CardBackground(isSelected: isShowingSettings, cornerRadius: 22)
-                        )
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-            .padding(.bottom, 12)
-            
-            if isShowingSettings {
-                ModelSettingsView(whisperPrompt: whisperPrompt)
+        VStack(alignment: .leading, spacing: 7) {
+            let remote = whisperState.currentTranscriptionModel?.provider.onDevice == false
+            Label(remote ? "Cloud speech" : "On-device speech", systemImage: remote ? "cloud" : "lock")
+                .font(.callout).foregroundStyle(Ember.ink)
+            if let model = whisperState.currentTranscriptionModel {
+                Text(model.displayName).font(.system(size: 20, weight: .semibold))
+                Text(remote ? "Audio goes to your speech provider. Choose a downloaded model to dictate offline." : "Your current model. Switch between installed models on Home.")
+                    .frame(maxWidth: 390, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 13)).foregroundStyle(Ember.secondary)
             } else {
-                VStack(spacing: 12) {
+                Text("Start with Parakeet V3").font(.system(size: 20, weight: .semibold))
+                Text("A good starting point for 25 languages. Download once, then dictate offline.")
+                    .font(.system(size: 13)).foregroundStyle(Ember.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(19).background(alignment: .trailing) {
+            EmberWave().frame(width: 165, height: 112)
+        }.emberPanel()
+    }
+
+    private var availableModelsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 4) {
+                ForEach(ModelFilter.allCases, id: \.self) { filter in
+                    Button { guideSelection = nil; selectedFilter = filter } label: {
+                        Text(filter.rawValue).font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(selectedFilter == filter ? Ember.ink : Color.primary)
+                            .padding(.vertical, 8).padding(.horizontal, 13)
+                            .background(selectedFilter == filter ? Ember.selection : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
+                }
+                Spacer(minLength: 4)
+                if ModelGuide.bundled != nil {
+                    Button { comparing = true } label: {
+                        Label("Compare models", systemImage: "chart.bar.xaxis")
+                    }.buttonStyle(EmberButtonStyle(kind: .link))
+                }
+            }
+            if guideSelection != nil {
+                HStack {
+                    Text("From your comparison").foregroundStyle(Ember.secondary)
+                    Spacer()
+                    Button("Show all models") { guideSelection = nil }.buttonStyle(EmberButtonStyle(kind: .link))
+                }
+            }
+            if filteredModels.isEmpty {
+                Text("No models installed yet. Choose Recommended to download your first model.")
+                    .foregroundStyle(Ember.secondary).padding(16)
+            }
+            LazyVStack(spacing: 11) {
                     ForEach(filteredModels, id: \.id) { model in
                         let isWarming = (model as? LocalModel).map { localModel in
                             warmupCoordinator.isWarming(modelNamed: localModel.name)
@@ -135,7 +144,12 @@ struct ModelManagementView: View {
                             modelURL: whisperState.availableModels.first { $0.name == model.name }?.url,
                             isWarming: isWarming,
                             deleteAction: {
-                                if let customModel = model as? CustomCloudModel {
+                                if let speech = model as? CoreMLSpeechModel {
+                                    alertTitle = "Delete \(speech.displayName)?"
+                                    alertMessage = "You can download the model again. Your recordings and transcripts will stay on this Mac."
+                                    deleteActionClosure = { whisperState.deleteSpeechModel(speech) }
+                                    isShowingDeleteAlert = true
+                                } else if let customModel = model as? CustomCloudModel {
                                     alertTitle = "Delete Custom Model"
                                     alertMessage = "Are you sure you want to delete the custom model '\(customModel.displayName)'?"
                                     deleteActionClosure = {
@@ -155,9 +169,7 @@ struct ModelManagementView: View {
                                 }
                             },
                             setDefaultAction: {
-                                Task {
-                                    await whisperState.setDefaultTranscriptionModel(model)
-                                }
+                                whisperState.setDefaultTranscriptionModel(model)
                             },
                             downloadAction: {
                                 if let localModel = model as? LocalModel {
@@ -170,55 +182,23 @@ struct ModelManagementView: View {
                         )
                     }
                     
-                    // Import button as a card at the end of the Local list
-                    if selectedFilter == .local {
-                        HStack(spacing: 8) {
-                            Button(action: { presentImportPanel() }) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "square.and.arrow.down")
-                                    Text("Import Local Model…")
-                                        .font(.system(size: 12, weight: .semibold))
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(16)
-                                .background(CardBackground(isSelected: false))
-                                .cornerRadius(10)
-                            }
-                            .buttonStyle(.plain)
-
-                            InfoTip(
-                                title: "Import local Whisper models",
-                                message: "Add a custom fine-tuned whisper model to use with EmberType. Select the downloaded .bin file.",
-                                learnMoreURL: "https://embertype.com/docs/custom-local-whisper-models"
-                            )
-                            .help("Read more about custom local models")
-                        }
-                    }
-                    
-                    // Custom model section hidden for EmberType (100% offline)
-                }
             }
         }
-        .padding()
     }
 
-    // Intel Mac warning banner removed - EmberType is 100% offline, no cloud option
-
     private var filteredModels: [any TranscriptionModel] {
+        if let guideSelection, let model = whisperState.allAvailableModels.first(where: { $0.name == guideSelection }) {
+            return [model]
+        }
         switch selectedFilter {
         case .recommended:
-            return whisperState.allAvailableModels.filter {
-                let recommendedNames = ["parakeet-tdt-0.6b-v3", "parakeet-tdt-0.6b-v2", "ggml-large-v3-turbo-q5_0", "ggml-base.en"]
-                return recommendedNames.contains($0.name)
-            }.sorted { model1, model2 in
-                let recommendedOrder = ["parakeet-tdt-0.6b-v3", "parakeet-tdt-0.6b-v2", "ggml-large-v3-turbo-q5_0", "ggml-base.en"]
-                let index1 = recommendedOrder.firstIndex(of: model1.name) ?? Int.max
-                let index2 = recommendedOrder.firstIndex(of: model2.name) ?? Int.max
-                return index1 < index2
-            }
+            let order = ["parakeet-tdt-0.6b-v3", "parakeet-ultra", "cohere-transcribe-2.0-nano",
+                         "parakeet-tdt-0.6b-v2", "cohere-transcribe-2.0", "ggml-large-v3-turbo-q5_0", "ggml-base.en"]
+            return order.compactMap { name in whisperState.allAvailableModels.first { $0.name == name } }
+        case .installed:
+            return whisperState.usableModels.filter { $0.provider.onDevice && $0.provider != .nativeApple }
         case .local:
-            return whisperState.allAvailableModels.filter { $0.provider == .local || $0.provider == .nativeApple || $0.provider == .parakeet }
-        // Cloud and Custom cases removed for EmberType (100% offline)
+            return whisperState.allAvailableModels.filter { $0.provider == .local || $0.provider == .nativeApple || $0 is CoreMLSpeechModel }
         }
     }
 

@@ -1,373 +1,157 @@
 import SwiftUI
+import AVFoundation
 
 struct OnboardingView: View {
     @Binding var hasCompletedOnboarding: Bool
-    @State private var textOpacity: CGFloat = 0
-    @State private var showSecondaryElements = false
-    @State private var showPermissions = false
-    
-    // Animation timing
-    private let animationDelay = 0.2
-    private let textAnimationDuration = 0.6
-    
+    @EnvironmentObject private var license: LicenseViewModel
+    @EnvironmentObject private var whisper: WhisperState
+    @EnvironmentObject private var hotkeys: HotkeyManager
+    @State private var activation = false
+    @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+    @State private var accessibility = AXIsProcessTrusted()
+
+    private var ready: Bool {
+        microphone == .authorized && accessibility && selected != nil && hotkeys.dictationKey != nil
+    }
+    private var selected: (any TranscriptionModel)? {
+        guard let model = whisper.currentTranscriptionModel,
+              whisper.usableModels.contains(where: { $0.name == model.name }) else { return nil }
+        return model
+    }
+
     var body: some View {
-        ZStack {
-            GeometryReader { geometry in
-                ZStack {
-                    // Reusable background
-                    OnboardingBackgroundView()
-                    
-                    // Content container
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            // Content Area
-                            VStack(spacing: 60) {
-                                Spacer()
-                                    .frame(height: 40)
-                                
-                                // Title and subtitle
-                                VStack(spacing: 16) {
-                                    Text("Welcome to the Future of Typing")
-                                        .font(DesignTokens.inter(size: min(geometry.size.width * 0.055, 42), weight: .bold))
-                                        .foregroundColor(.white)
-                                        .opacity(textOpacity)
-                                        .multilineTextAlignment(.center)
-                                        .padding(.horizontal)
-                                    
-                                    Text("A New Way to Type")
-                                        .font(DesignTokens.inter(size: min(geometry.size.width * 0.032, 24), weight: .medium))
-                                        .foregroundColor(.white.opacity(0.7))
-                                        .opacity(textOpacity)
-                                        .multilineTextAlignment(.center)
-                                }
-                                
-                                if showSecondaryElements {
-                                    // Typewriter roles animation
-                                    TypewriterRoles()
-                                        .frame(height: 160)
-                                        .transition(.scale.combined(with: .opacity))
-                                        .padding(.horizontal, 40)
-                                }
-                            }
-                            .padding(.top, geometry.size.height * 0.15)
-                            
-                            Spacer(minLength: geometry.size.height * 0.2)
-                            
-                            // Bottom navigation
-                            if showSecondaryElements {
-                                VStack(spacing: 20) {
-                                    Button(action: {
-                                        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                            showPermissions = true
-                                        }
-                                    }) {
-                                        Text("Get Started")
-                                            .font(.system(size: 18, weight: .semibold))
-                                            .foregroundColor(.black)
-                                            .frame(width: min(geometry.size.width * 0.3, 200), height: 50)
-                                            .background(Color.white)
-                                            .cornerRadius(25)
-                                    }
-                                    .buttonStyle(ScaleButtonStyle())
-                                    
-                                    SkipButton(text: "Skip Tour") {
-                                        hasCompletedOnboarding = true
-                                    }
-                                }
-                                .padding(.bottom, 35)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                            }
+        Group {
+            if activation || (!license.canUseApp && license.licenseState != .notStarted) {
+                VStack(spacing: 0) {
+                    LicenseManagementView(finishTitle: "Continue setup") {
+                        if license.canUseApp { activation = false }
+                    }
+                    HStack {
+                        if license.licenseState == .notStarted {
+                            Button("Back to setup") { activation = false }.buttonStyle(EmberButtonStyle())
                         }
+                        Spacer()
+                        Button("Open app") { finish() }.buttonStyle(EmberButtonStyle(kind: .link))
+                    }.padding(20)
+                }
+            } else {
+                GeometryReader { g in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            HStack {
+                                EmberWordmark(width: 148)
+                                Spacer()
+                                if license.licenseState == .licensed { ProBadge() }
+                                else if let days = license.trialDaysRemaining {
+                                    Text(days == 1 ? "Last day of trial" : "\(days) days left in trial").foregroundStyle(Ember.secondary)
+                                }
+                            }
+                            if license.canUseApp { checklist } else { welcome }
+                            HStack {
+                                if !license.canUseApp {
+                                    Button("Already paid? Activate this Mac") {
+                                        license.prepareForKey()
+                                        license.returningFromCheckout = true
+                                        activation = true
+                                    }
+                                        .buttonStyle(EmberButtonStyle(kind: .link))
+                                } else {
+                                    Button(ready ? "Go to Home" : "Finish setup later") { finish() }
+                                        .buttonStyle(EmberButtonStyle(kind: ready ? .primary : .secondary))
+                                }
+                                Spacer()
+                                if !license.canUseApp {
+                                    Button("Explore the app first") { finish() }
+                                        .buttonStyle(EmberButtonStyle(kind: .quiet))
+                                } else if !ready {
+                                    Text("Change models and shortcuts anytime in Home.")
+                                        .font(.callout).foregroundStyle(Ember.secondary)
+                                }
+                            }
+                            .disabled(license.isValidating)
+                        }
+                        .frame(maxWidth: 700).padding(.vertical, 28)
+                        .frame(maxWidth: .infinity, minHeight: g.size.height)
                     }
                 }
             }
-            
-            if showPermissions {
-                OnboardingPermissionsView(hasCompletedOnboarding: $hasCompletedOnboarding)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+        }
+        .background(Ember.page.ignoresSafeArea())
+        .onChange(of: license.showActivation, initial: true) { _, show in
+            if show {
+                activation = true
+                license.showActivation = false
+                NSApplication.shared.windows.first { $0.identifier?.rawValue == "com.embervista.embertype.onboardingWindow" }?.makeKeyAndOrderFront(nil)
             }
         }
-        .onAppear {
-            startAnimations()
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+            accessibility = AXIsProcessTrusted()
+            license.refreshLicenseState()
         }
     }
-    
-    private func startAnimations() {
-        // Text fade in
-        withAnimation(.easeOut(duration: textAnimationDuration).delay(animationDelay)) {
-            textOpacity = 1
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Dictate on your Mac").font(.system(size: 31, weight: .bold)).tracking(-0.8)
+            Text("Speak in any app and see your words appear at the cursor. Download a local model during setup, then dictate offline.")
+                .font(.system(size: 15)).lineSpacing(4).frame(maxWidth: 350, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            Divider().frame(width: 345)
+            Text("Free for 7 days. No email or card required.").font(.headline)
+            TrialStartControl {}
+            Text("A \(TrialReminderRules.price) lifetime license covers up to three Macs.")
+                .font(.callout).foregroundStyle(Ember.secondary)
         }
-        
-        // Show secondary elements
-        DispatchQueue.main.asyncAfter(deadline: .now() + animationDelay * 3) {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
-                showSecondaryElements = true
+        .padding(30).frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .trailing) { EmberWave().frame(width: 282, height: 272) }
+        .emberPanel()
+    }
+
+    private var checklist: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ready ? "Ready to dictate" : "Set up dictation").font(.system(size: 27, weight: .bold))
+            Text(ready ? "Try your shortcut on Home or start in any app." : "Set up a model and two permissions. You can finish these steps in any order.")
+                .foregroundStyle(Ember.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                OnboardingModelDownloadView(selected: selected)
+                Divider()
+                OnboardingPermissionsView(microphone: $microphone, accessibility: $accessibility)
+            }
+            .padding(.horizontal, 21).emberPanel()
+            if let key = hotkeys.dictationKey {
+                HStack(spacing: 8) {
+                    Image(systemName: "keyboard").foregroundStyle(Ember.ink)
+                    Text("Hold \(key) to talk. Release to type. Change it in Shortcuts.")
+                }.font(.callout).foregroundStyle(Ember.secondary)
             }
         }
+    }
+
+    private func finish() {
+        hasCompletedOnboarding = true
     }
 }
 
-// MARK: - Supporting Views
-struct TypewriterRoles: View {
-    private let roles = [
-        "Your Writing Assistant",
-        "Your Vibe-Coding Assistant",
-        "Works Everywhere on Mac with a click",
-        "100% offline & private",
-       
-    ]
-    
-    @State private var displayedText = ""
-    @State private var currentIndex = 0
-    @State private var showCursor = true
-    @State private var isTyping = false
-    @State private var isDeleting = false
-    
-    // Animation timing
-    private let typingSpeed = 0.05  // Time between each character
-    private let deleteSpeed = 0.03   // Faster deletion
-    private let pauseDuration = 1.0  // How long to show completed text
-    private let cursorBlinkSpeed = 0.6
-    
+struct SetupRow<Accessory: View>: View {
+    let symbol: String
+    let title: String
+    let description: String
+    let complete: Bool
+    @ViewBuilder var accessory: () -> Accessory
+
     var body: some View {
-        VStack {
-            HStack(spacing: 0) {
-                Text(displayedText)
-                    .font(DesignTokens.inter(size: 42, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                Color.accentColor,
-                                Color.accentColor.opacity(0.8),
-                                Color.white.opacity(0.9)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                
-                // Blinking cursor
-                Text("|")
-                    .font(DesignTokens.inter(size: 42, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                Color.accentColor,
-                                Color.accentColor.opacity(0.8)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .opacity(showCursor ? 1 : 0)
-                    .animation(.easeInOut(duration: cursorBlinkSpeed).repeatForever(), value: showCursor)
+        HStack(spacing: 15) {
+            Image(systemName: complete ? "checkmark.circle.fill" : symbol)
+                .font(.system(size: 20, weight: .medium)).frame(width: 27)
+                .foregroundStyle(Ember.ink).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(description).foregroundStyle(Ember.secondary)
+                    .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             }
-            .multilineTextAlignment(.center)
-            .shadow(color: Color.accentColor.opacity(0.5), radius: 15, x: 0, y: 0)
-            .padding(.horizontal)
-        }
-        .frame(maxWidth: .infinity)
-        .onAppear {
-            startTypingAnimation()
-            // Start cursor blinking
-            withAnimation(.easeInOut(duration: cursorBlinkSpeed).repeatForever()) {
-                showCursor.toggle()
-            }
-        }
-    }
-    
-    private func startTypingAnimation() {
-        guard currentIndex < roles.count else { return }
-        let targetText = roles[currentIndex]
-        isTyping = true
-        
-        // Type out the text
-        var charIndex = 0
-        func typeNextCharacter() {
-            guard charIndex < targetText.count else {
-                // Typing complete, pause then delete
-                isTyping = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + pauseDuration) {
-                    startDeletingAnimation()
-                }
-                return
-            }
-            
-            let nextChar = String(targetText[targetText.index(targetText.startIndex, offsetBy: charIndex)])
-            displayedText += nextChar
-            charIndex += 1
-            
-            // Schedule next character
-            DispatchQueue.main.asyncAfter(deadline: .now() + typingSpeed) {
-                typeNextCharacter()
-            }
-        }
-        
-        typeNextCharacter()
-    }
-    
-    private func startDeletingAnimation() {
-        isDeleting = true
-        
-        func deleteNextCharacter() {
-            guard !displayedText.isEmpty else {
-                isDeleting = false
-                currentIndex = (currentIndex + 1) % roles.count
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    startTypingAnimation()
-                }
-                return
-            }
-            
-            displayedText.removeLast()
-            
-            // Schedule next deletion
-            DispatchQueue.main.asyncAfter(deadline: .now() + deleteSpeed) {
-                deleteNextCharacter()
-            }
-        }
-        
-        deleteNextCharacter()
+            Spacer(minLength: 6)
+            if complete { Text("Ready").foregroundStyle(Ember.ink).fontWeight(.medium) }
+            else { accessory() }
+        }.padding(.vertical, 20)
     }
 }
-
-struct SkipButton: View {
-    let text: String
-    let action: () -> Void
-    
-    var body: some View {
-        Text(text)
-            .font(.system(size: 13, weight: .regular))
-            .foregroundColor(.white.opacity(0.2))
-            .onTapGesture(perform: action)
-    }
-}
-
-struct OnboardingBackgroundView: View {
-    @State private var glowOpacity: CGFloat = 0
-    @State private var glowScale: CGFloat = 0.8
-    @State private var particlesActive = false
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                // Base background with black gradient
-                Color.black
-                    .overlay(
-                        LinearGradient(
-                            colors: [
-                                Color.black,
-                                Color.black.opacity(0.8),
-                                Color.black.opacity(0.6)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                
-                // Animated glow effect
-                Circle()
-                    .fill(Color.accentColor)
-                    .frame(width: min(geometry.size.width, geometry.size.height) * 0.4)
-                    .blur(radius: 100)
-                    .opacity(glowOpacity)
-                    .scaleEffect(glowScale)
-                    .position(
-                        x: geometry.size.width * 0.5,
-                        y: geometry.size.height * 0.3
-                    )
-                
-                // Enhanced particles with reduced opacity
-                ParticlesView(isActive: $particlesActive)
-                    .opacity(0.2)
-                    .drawingGroup()
-            }
-        }
-        .onAppear {
-            startAnimations()
-        }
-    }
-    
-    private func startAnimations() {
-        // Glow animation
-        withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {
-            glowOpacity = 0.3
-            glowScale = 1.2
-        }
-        
-        // Start particles
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            particlesActive = true
-        }
-    }
-}
-
-// MARK: - Particles
-struct ParticlesView: View {
-    @Binding var isActive: Bool
-    let particleCount = 60 // Increased particle count
-    
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { context, size in
-                let timeOffset = timeline.date.timeIntervalSinceReferenceDate
-                
-                for i in 0..<particleCount {
-                    let position = particlePosition(index: i, time: timeOffset, size: size)
-                    let opacity = particleOpacity(index: i, time: timeOffset)
-                    let scale = particleScale(index: i, time: timeOffset)
-                    
-                    context.opacity = opacity
-                    context.fill(
-                        Circle().path(in: CGRect(
-                            x: position.x - scale/2,
-                            y: position.y - scale/2,
-                            width: scale,
-                            height: scale
-                        )),
-                        with: .color(.white)
-                    )
-                }
-            }
-        }
-        .opacity(isActive ? 1 : 0)
-    }
-    
-    private func particlePosition(index: Int, time: TimeInterval, size: CGSize) -> CGPoint {
-        let relativeIndex = Double(index) / Double(particleCount)
-        let speed = 0.3 // Slower, more graceful movement
-        let radius = min(size.width, size.height) * 0.45
-        
-        let angle = time * speed + relativeIndex * .pi * 4
-        let x = sin(angle) * radius + size.width * 0.5
-        let y = cos(angle * 0.5) * radius + size.height * 0.5
-        
-        return CGPoint(x: x, y: y)
-    }
-    
-    private func particleOpacity(index: Int, time: TimeInterval) -> Double {
-        let relativeIndex = Double(index) / Double(particleCount)
-        return (sin(time + relativeIndex * .pi * 2) + 1) * 0.3 // Reduced opacity for subtlety
-    }
-    
-    private func particleScale(index: Int, time: TimeInterval) -> CGFloat {
-        let relativeIndex = Double(index) / Double(particleCount)
-        let baseScale: CGFloat = 3
-        return baseScale + sin(time * 2 + relativeIndex * .pi) * 2
-    }
-}
-
-// MARK: - Button Style
-struct ScaleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
-    }
-}
-
-// MARK: - Preview
-#Preview {
-    OnboardingView(hasCompletedOnboarding: .constant(false))
-} 
-

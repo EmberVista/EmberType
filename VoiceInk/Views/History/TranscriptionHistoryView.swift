@@ -2,443 +2,318 @@ import SwiftUI
 import SwiftData
 
 struct TranscriptionHistoryView: View {
-    @Environment(\.modelContext) private var modelContext
-    @State private var searchText = ""
-    @State private var selectedTranscription: Transcription?
-    @State private var selectedTranscriptions: Set<Transcription> = []
-    @State private var showDeleteConfirmation = false
-    @State private var isViewCurrentlyVisible = false
-    @State private var showAnalysisView = false
-    @State private var isLeftSidebarVisible = true
-    @State private var isRightSidebarVisible = true
-    @State private var leftSidebarWidth: CGFloat = 260
-    @State private var rightSidebarWidth: CGFloat = 260
-    @State private var displayedTranscriptions: [Transcription] = []
-    @State private var isLoading = false
-    @State private var hasMoreContent = true
-    @State private var lastTimestamp: Date?
+    @Environment(\.modelContext) private var context
+    @EnvironmentObject private var whisper: WhisperState
+    @FocusState private var searching: Bool
+    @State private var query = ""
+    @State private var search = ""
+    @State private var limit = 50
+    @State private var selectedID: UUID?
+    @State private var multi = false
+    @State private var checked: Set<UUID> = []
+    @State private var listVisible = true
+    @State private var confirmDelete = false
+    @State private var analysis = false
+    @State private var error: String?
+    private let embedded: Bool
 
-    private let exportService = EmberTypeCSVExportService()
-    private let minSidebarWidth: CGFloat = 200
-    private let maxSidebarWidth: CGFloat = 350
-    private let pageSize = 20
-    
-    @Query(Self.createLatestTranscriptionIndicatorDescriptor()) private var latestTranscriptionIndicator: [Transcription]
-
-    private static func createLatestTranscriptionIndicatorDescriptor() -> FetchDescriptor<Transcription> {
-        var descriptor = FetchDescriptor<Transcription>(
-            sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
-        )
-        descriptor.fetchLimit = 1
-        return descriptor
+    init(initialID: UUID? = nil, embedded: Bool = false) {
+        _selectedID = State(initialValue: initialID)
+        self.embedded = embedded
     }
 
-    private func cursorQueryDescriptor(after timestamp: Date? = nil) -> FetchDescriptor<Transcription> {
-        var descriptor = FetchDescriptor<Transcription>(
-            sortBy: [SortDescriptor(\Transcription.timestamp, order: .reverse)]
-        )
-
-        if let timestamp = timestamp {
-            if !searchText.isEmpty {
-                descriptor.predicate = #Predicate<Transcription> { transcription in
-                    (transcription.text.localizedStandardContains(searchText) ||
-                    (transcription.enhancedText?.localizedStandardContains(searchText) ?? false)) &&
-                    transcription.timestamp < timestamp
+    var body: some View {
+        VStack(spacing: 0) {
+            EmberHeading("History") {
+                Button { listVisible.toggle() } label: { Image(systemName: "sidebar.left") }
+                    .buttonStyle(EmberButtonStyle(kind: .quiet))
+                    .accessibilityLabel(listVisible ? "Hide transcript list" : "Show transcript list")
+                    .help(listVisible ? "Hide transcript list" : "Show transcript list")
+                if listVisible {
+                    searchField
+                    Button(multi ? "Done" : "Select") {
+                        multi.toggle()
+                        checked.removeAll()
+                    }.buttonStyle(EmberButtonStyle(kind: .quiet))
                 }
-            } else {
-                descriptor.predicate = #Predicate<Transcription> { transcription in
-                    transcription.timestamp < timestamp
+                if !listVisible {
+                    Button {
+                        listVisible = true
+                        Task { @MainActor in
+                            await Task.yield()
+                            searching = true
+                        }
+                    } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(EmberButtonStyle(kind: .quiet)).keyboardShortcut("f")
+                    .help("Find transcripts").accessibilityLabel("Find transcripts")
+                }
+                if embedded {
+                    Button {
+                        HistoryWindowController.shared.showHistoryWindow(
+                            modelContainer: context.container, whisperState: whisper, initialID: selectedID
+                        )
+                    } label: { Image(systemName: "rectangle.on.rectangle") }
+                    .buttonStyle(EmberButtonStyle(kind: .quiet)).help("Open in a separate window")
+                    .accessibilityLabel("Open history in a separate window")
                 }
             }
-        } else if !searchText.isEmpty {
-            descriptor.predicate = #Predicate<Transcription> { transcription in
-                transcription.text.localizedStandardContains(searchText) ||
-                (transcription.enhancedText?.localizedStandardContains(searchText) ?? false)
+            .padding(.horizontal, 19)
+            Divider()
+            if multi && listVisible { bulkActions }
+            HistoryPage(search: search, limit: $limit, selectedID: $selectedID, multi: multi, checked: $checked,
+                        listVisible: listVisible, onDelete: {
+                            checked = [$0]
+                            confirmDelete = true
+                        }, onNew: { id in
+                            search = ""
+                            query = ""
+                            limit = 50
+                            selectedID = id
+                        })
+        }
+        .background(Ember.page)
+        .task(id: query) {
+            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard search != term else { return }
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            checked.removeAll()
+            selectedID = nil
+            search = term
+            limit = 50
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showDetachedTranscript)) { event in
+            if !embedded, let id = event.object as? UUID {
+                query = ""
+                search = ""
+                selectedID = id
             }
         }
-        
-        descriptor.fetchLimit = pageSize
-        return descriptor
+        .alert("Delete \(checked.count) \(checked.count == 1 ? "transcript" : "transcripts")?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) { if !multi { checked.removeAll() } }
+        } message: {
+            Text("This also deletes the saved recordings from EmberType. This action can’t be undone.")
+        }
+        .alert("History", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") { error = nil }
+        } message: { Text(error ?? "") }
+        .sheet(isPresented: $analysis) {
+            if let rows = try? selectedRows(), !rows.isEmpty { PerformanceAnalysisView(transcriptions: rows) }
+        }
     }
-    
+
+    private var searchField: some View {
+        HStack(spacing: 7) {
+            Button { searching = true } label: {
+                Image(systemName: "magnifyingglass").foregroundStyle(Ember.secondary)
+            }
+            .buttonStyle(.plain).keyboardShortcut("f").accessibilityLabel("Find transcripts")
+            TextField("Search transcripts", text: $query).textFieldStyle(.plain)
+                .focused($searching).onExitCommand { query = ""; searching = false }
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Ember.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 11).frame(width: 230, height: 32)
+        .background(Ember.inset, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searching ? Ember.ink : Ember.line))
+    }
+
+    private var bulkActions: some View {
+        HStack(spacing: 7) {
+            Button("Select all results") {
+                do {
+                    var request = HistoryPage.request(search: search)
+                    request.propertiesToFetch = [\.id]
+                    checked = Set(try context.fetch(request).map(\.id))
+                } catch { self.error = "Couldn’t select these transcripts. Please try again." }
+            }.buttonStyle(EmberButtonStyle(kind: .link))
+            Text("\(checked.count) selected").foregroundStyle(Ember.secondary)
+            Spacer()
+            Group {
+                Button("Analyze") { analysis = true }
+                Button("Export CSV") {
+                    do { EmberTypeCSVExportService().exportTranscriptionsToCSV(transcriptions: try selectedRows()) }
+                    catch { self.error = "Couldn’t load the selected transcripts." }
+                }
+                Button("Delete…") { confirmDelete = true }
+            }.buttonStyle(EmberButtonStyle(kind: .quiet)).disabled(checked.isEmpty)
+        }.padding(.horizontal, 16).padding(.vertical, 6).background(Ember.inset)
+    }
+
+    private func selectedRows() throws -> [Transcription] {
+        let ids = Array(checked)
+        let request = FetchDescriptor<Transcription>(
+            predicate: #Predicate { ids.contains($0.id) },
+            sortBy: [SortDescriptor(\.timestamp, order: .reverse)])
+        return try context.fetch(request)
+    }
+
+    private func delete() {
+        do {
+            let rows = try selectedRows()
+            guard !rows.contains(where: { TranscriptionDelivery.inProgress.contains($0.id) }) else {
+                error = "Wait until the current recording finishes before deleting it."
+                return
+            }
+            let files = Set(rows.compactMap(\.audioFileURL))
+            if let selectedID, checked.contains(selectedID) { self.selectedID = nil }
+            for row in rows { context.delete(row) }
+            try context.save()
+            checked.removeAll()
+            multi = false
+            try TranscriptionDelivery.discardUnreferenced(files, in: context)
+        } catch {
+            self.error = "Some items couldn’t be removed. Check your storage and try again."
+        }
+    }
+}
+
+extension Notification.Name {
+    static let showDetachedTranscript = Notification.Name("EmberType.showDetachedTranscript")
+}
+
+/// A live, bounded query keeps the reader in sync with retention cleanup,
+/// new dictations and changes made in the detached History window.
+struct HistoryPage: View {
+    @Query private var rows: [Transcription]
+    @Query private var focusedRows: [Transcription]
+    let search: String
+    @Binding var limit: Int
+    @Binding var selectedID: UUID?
+    let multi: Bool
+    @Binding var checked: Set<UUID>
+    let listVisible: Bool
+    let onDelete: (UUID) -> Void
+    let onNew: (UUID) -> Void
+
+    init(search: String, limit: Binding<Int>, selectedID: Binding<UUID?>, multi: Bool,
+         checked: Binding<Set<UUID>>, listVisible: Bool, onDelete: @escaping (UUID) -> Void, onNew: @escaping (UUID) -> Void) {
+        self.search = search
+        _limit = limit
+        _selectedID = selectedID
+        self.multi = multi
+        _checked = checked
+        self.listVisible = listVisible
+        self.onDelete = onDelete
+        self.onNew = onNew
+        var request = Self.request(search: search)
+        request.fetchLimit = limit.wrappedValue + 1
+        _rows = Query(request)
+        // Keep a transcript opened from an older page or detached window in
+        // view without loading every newer page, even as new rows arrive.
+        _focusedRows = Query(Self.focusRequest(id: selectedID.wrappedValue))
+    }
+
+    static func focusRequest(id: UUID?) -> FetchDescriptor<Transcription> {
+        guard let id else { return FetchDescriptor(predicate: #Predicate { _ in false }) }
+        var request = FetchDescriptor<Transcription>(predicate: #Predicate { $0.id == id })
+        request.fetchLimit = 1
+        return request
+    }
+
+    static func request(search: String) -> FetchDescriptor<Transcription> {
+        var request = FetchDescriptor<Transcription>(sortBy: [SortDescriptor(\.timestamp, order: .reverse)])
+        if !search.isEmpty {
+            request.predicate = #Predicate { entry in
+                entry.text.localizedStandardContains(search) ||
+                    (entry.enhancedText?.localizedStandardContains(search) ?? false)
+            }
+        }
+        return request
+    }
+
+    private var visible: [Transcription] { Array(rows.prefix(limit)) }
+    private var pinned: Transcription? {
+        guard search.isEmpty, let item = focusedRows.first, item.id == selectedID,
+              !visible.contains(where: { $0.id == item.id }) else { return nil }
+        return item
+    }
+    private var selection: Transcription? { visible.first { $0.id == selectedID } ?? pinned ?? rows.first }
+
     var body: some View {
         HStack(spacing: 0) {
-            if isLeftSidebarVisible {
-                leftSidebarView
-                    .frame(
-                        minWidth: minSidebarWidth,
-                        idealWidth: leftSidebarWidth,
-                        maxWidth: maxSidebarWidth
-                    )
-                    .transition(.move(edge: .leading))
-
+            if listVisible {
+                list.frame(width: 232)
                 Divider()
             }
-
-            centerPaneView
-                .frame(maxWidth: .infinity)
-
-            if isRightSidebarVisible {
-                Divider()
-
-                rightSidebarView
-                    .frame(
-                        minWidth: minSidebarWidth,
-                        idealWidth: rightSidebarWidth,
-                        maxWidth: maxSidebarWidth
-                    )
-                    .transition(.move(edge: .trailing))
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                Button(action: { withAnimation { isLeftSidebarVisible.toggle() } }) {
-                    Label("Toggle Sidebar", systemImage: "sidebar.left")
-                }
-            }
-
-            ToolbarItemGroup(placement: .automatic) {
-                Button(action: { withAnimation { isRightSidebarVisible.toggle() } }) {
-                    Label("Toggle Inspector", systemImage: "sidebar.right")
-                }
-            }
-        }
-        .alert("Delete Selected Items?", isPresented: $showDeleteConfirmation) {
-            Button("Delete", role: .destructive) {
-                deleteSelectedTranscriptions()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This action cannot be undone. Are you sure you want to delete \(selectedTranscriptions.count) item\(selectedTranscriptions.count == 1 ? "" : "s")?")
-        }
-        .sheet(isPresented: $showAnalysisView) {
-            if !selectedTranscriptions.isEmpty {
-                PerformanceAnalysisView(transcriptions: Array(selectedTranscriptions))
-            }
-        }
-        .onAppear {
-            isViewCurrentlyVisible = true
-            Task {
-                await loadInitialContent()
-            }
-        }
-        .onDisappear {
-            isViewCurrentlyVisible = false
-        }
-        .onChange(of: searchText) { _, _ in
-            Task {
-                await resetPagination()
-                await loadInitialContent()
-            }
-        }
-        .onChange(of: latestTranscriptionIndicator.first?.id) { oldId, newId in
-            guard isViewCurrentlyVisible else { return }
-            if newId != oldId {
-                Task {
-                    await resetPagination()
-                    await loadInitialContent()
-                }
-            }
-        }
-    }
-
-    private var leftSidebarView: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.secondary)
-                    .font(.system(size: 13))
-                TextField("Search transcriptions", text: $searchText)
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .font(.system(size: 13))
-            }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard, style: .continuous)
-                    .fill(.thinMaterial)
-            )
-            .padding(12)
-
-            Divider()
-
-            ZStack(alignment: .bottom) {
-                if displayedTranscriptions.isEmpty && !isLoading {
-                    VStack(spacing: 12) {
-                        Image(systemName: "doc.text.magnifyingglass")
-                            .font(.system(size: 40))
-                            .foregroundColor(.secondary)
-                        Text("No transcriptions")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
+            if let item = selection {
+                TranscriptionDetailView(transcription: item, onDelete: { onDelete(item.id) }, onNew: onNew)
+                    .id(item.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(displayedTranscriptions) { transcription in
-                                TranscriptionListItem(
-                                    transcription: transcription,
-                                    isSelected: selectedTranscription == transcription,
-                                    isChecked: selectedTranscriptions.contains(transcription),
-                                    onSelect: { selectedTranscription = transcription },
-                                    onToggleCheck: { toggleSelection(transcription) }
-                                )
-                            }
-
-                            if hasMoreContent {
-                                Button(action: {
-                                    Task { await loadMoreContent() }
-                                }) {
-                                    HStack(spacing: 8) {
-                                        if isLoading {
-                                            ProgressView().controlSize(.small)
-                                        }
-                                        Text(isLoading ? "Loading..." : "Load More")
-                                            .font(.system(size: 13, weight: .medium))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(isLoading)
-                            }
-                        }
-                        .padding(8)
-                        .padding(.bottom, !selectedTranscriptions.isEmpty ? 50 : 0)
-                    }
-                }
-
-                if !selectedTranscriptions.isEmpty {
-                    selectionToolbar
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-        }
-        .background(Color(NSColor.controlBackgroundColor))
-    }
-
-    private var centerPaneView: some View {
-        Group {
-            if let transcription = selectedTranscription {
-                TranscriptionDetailView(transcription: transcription)
-                    .id(transcription.id)
             } else {
-                ScrollView {
-                    VStack(spacing: 32) {
-                        Spacer()
-                            .frame(minHeight: 40)
-
-                        VStack(spacing: 12) {
-                            Image(systemName: "doc.text")
-                                .font(.system(size: 50))
-                                .foregroundColor(.secondary)
-                            Text("No Selection")
-                                .font(.system(size: 18, weight: .medium))
-                                .foregroundColor(.secondary)
-                            Text("Select a transcription to view details")
-                                .font(.system(size: 14))
-                                .foregroundColor(.secondary)
-                        }
-
-                        HistoryShortcutTipView()
-                            .padding(.horizontal, 24)
-
-                        Spacer()
-                            .frame(minHeight: 40)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 600)
+                VStack(spacing: 13) {
+                    Image(systemName: search.isEmpty ? "waveform" : "magnifyingglass").font(.system(size: 30)).foregroundStyle(Ember.ink)
+                    Text(search.isEmpty ? "No saved transcripts" : "No results").font(.headline)
+                    Text(search.isEmpty ? "After your first dictation, saved recordings and text appear here." :
+                            "Try a shorter phrase or clear your search.")
+                        .frame(maxWidth: 290).multilineTextAlignment(.center).foregroundStyle(Ember.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(NSColor.controlBackgroundColor))
             }
         }
-    }
-
-    private var rightSidebarView: some View {
-        Group {
-            if let transcription = selectedTranscription {
-                TranscriptionMetadataView(transcription: transcription)
-                    .id(transcription.id)
-            } else {
-                VStack(spacing: 12) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary)
-                    Text("No Metadata")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(NSColor.controlBackgroundColor))
-            }
+        .onChange(of: selection?.id, initial: true) { _, id in
+            if selectedID != id { selectedID = id }
         }
     }
 
-    private var selectionToolbar: some View {
-        HStack(spacing: 12) {
-            Button(action: { showAnalysisView = true }) {
-                Image(systemName: "chart.bar.xaxis")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Analyze")
-
-            Button(action: {
-                exportService.exportTranscriptionsToCSV(transcriptions: Array(selectedTranscriptions))
-            }) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Export")
-
-            Button(action: { showDeleteConfirmation = true }) {
-                Image(systemName: "trash")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Delete")
-
-            Spacer()
-
-            Text("\(selectedTranscriptions.count) selected")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(
-            Color(NSColor.windowBackgroundColor)
-                .shadow(color: Color.black.opacity(0.15), radius: 3, y: -2)
-        )
-    }
-    
-    @MainActor
-    private func loadInitialContent() async {
-        isLoading = true
-        defer { isLoading = false }
-
-        do {
-            lastTimestamp = nil
-            let items = try modelContext.fetch(cursorQueryDescriptor())
-            displayedTranscriptions = items
-            lastTimestamp = items.last?.timestamp
-            hasMoreContent = items.count == pageSize
-        } catch {
-            print("Error loading transcriptions: \(error)")
-        }
-    }
-
-    @MainActor
-    private func loadMoreContent() async {
-        guard !isLoading, hasMoreContent, let lastTimestamp = lastTimestamp else { return }
-
-        isLoading = true
-        defer { isLoading = false }
-
-        do {
-            let newItems = try modelContext.fetch(cursorQueryDescriptor(after: lastTimestamp))
-            displayedTranscriptions.append(contentsOf: newItems)
-            self.lastTimestamp = newItems.last?.timestamp
-            hasMoreContent = newItems.count == pageSize
-        } catch {
-            print("Error loading more transcriptions: \(error)")
-        }
-    }
-    
-    @MainActor
-    private func resetPagination() {
-        displayedTranscriptions = []
-        lastTimestamp = nil
-        hasMoreContent = true
-        isLoading = false
-    }
-
-    private func performDeletion(for transcription: Transcription) {
-        if let urlString = transcription.audioFileURL,
-           let url = URL(string: urlString),
-           FileManager.default.fileExists(atPath: url.path) {
-            do {
-                try FileManager.default.removeItem(at: url)
-            } catch {
-                print("Error deleting audio file: \(error.localizedDescription)")
-            }
-        }
-
-        if selectedTranscription == transcription {
-            selectedTranscription = nil
-        }
-
-        selectedTranscriptions.remove(transcription)
-        modelContext.delete(transcription)
-    }
-
-    private func saveAndReload() async {
-        do {
-            try modelContext.save()
-            await loadInitialContent()
-        } catch {
-            print("Error saving deletion: \(error.localizedDescription)")
-            await loadInitialContent()
-        }
-    }
-
-    private func deleteTranscription(_ transcription: Transcription) {
-        performDeletion(for: transcription)
-        Task {
-            await saveAndReload()
-        }
-    }
-
-    private func deleteSelectedTranscriptions() {
-        for transcription in selectedTranscriptions {
-            performDeletion(for: transcription)
-        }
-        selectedTranscriptions.removeAll()
-
-        Task {
-            await saveAndReload()
-        }
-    }
-    
-    private func toggleSelection(_ transcription: Transcription) {
-        if selectedTranscriptions.contains(transcription) {
-            selectedTranscriptions.remove(transcription)
-        } else {
-            selectedTranscriptions.insert(transcription)
-        }
-    }
-
-    private func selectAllTranscriptions() async {
-        do {
-            var allDescriptor = FetchDescriptor<Transcription>()
-
-            if !searchText.isEmpty {
-                allDescriptor.predicate = #Predicate<Transcription> { transcription in
-                    transcription.text.localizedStandardContains(searchText) ||
-                    (transcription.enhancedText?.localizedStandardContains(searchText) ?? false)
-                }
-            }
-
-            allDescriptor.propertiesToFetch = [\.id]
-            let allTranscriptions = try modelContext.fetch(allDescriptor)
-            let visibleIds = Set(displayedTranscriptions.map { $0.id })
-
-            await MainActor.run {
-                selectedTranscriptions = Set(displayedTranscriptions)
-
-                for transcription in allTranscriptions {
-                    if !visibleIds.contains(transcription.id) {
-                        selectedTranscriptions.insert(transcription)
+    private var list: some View {
+        let items = visible
+        let reading = selection?.id
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    if let item = pinned {
+                        Text("Selected · \(groupTitle(item.timestamp))")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Ember.secondary).padding(.horizontal, 10)
+                            .padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                        TranscriptionListItem(transcription: item, isSelected: true, multi: multi, isChecked: checked.contains(item.id)) {
+                            if multi && !checked.insert(item.id).inserted { checked.remove(item.id) }
+                        }.id(item.id)
                     }
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if index == 0 || !Calendar.current.isDate(items[index - 1].timestamp, inSameDayAs: item.timestamp) {
+                            Text(groupTitle(item.timestamp)).font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Ember.secondary).padding(.horizontal, 10)
+                                .padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                        }
+                        TranscriptionListItem(transcription: item, isSelected: reading == item.id,
+                                              multi: multi, isChecked: checked.contains(item.id)) {
+                            if multi {
+                                if !checked.insert(item.id).inserted { checked.remove(item.id) }
+                            } else { selectedID = item.id }
+                        }.id(item.id)
+                    }
+                    if rows.count > limit {
+                        Button("Load more") { limit += 50 }
+                            .buttonStyle(EmberButtonStyle(kind: .link)).padding(10)
+                    }
+                }.padding(.horizontal, 9).padding(.bottom, 16)
+            }
+            .background(Ember.inset)
+            .onChange(of: selectedID, initial: true) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            .onMoveCommand { direction in
+                guard !multi else { return }
+                guard let index = items.firstIndex(where: { $0.id == reading }) else {
+                    if direction == .down { selectedID = items.first?.id }
+                    return
+                }
+                if direction == .up && index > 0 { selectedID = items[index - 1].id }
+                if direction == .down && index + 1 < rows.count {
+                    if index + 1 == limit { limit += 50 }
+                    selectedID = rows[index + 1].id
                 }
             }
-        } catch {
-            print("Error selecting all transcriptions: \(error)")
         }
+    }
+
+    private func groupTitle(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 }

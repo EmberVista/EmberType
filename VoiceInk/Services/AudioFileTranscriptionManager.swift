@@ -46,16 +46,18 @@ class AudioTranscriptionManager: ObservableObject {
     private init() {}
     
     func startProcessing(url: URL, modelContext: ModelContext, whisperState: WhisperState) {
-        // Cancel any existing processing
-        cancelProcessing()
+        guard !isProcessing, whisperState.serviceRegistry.mayBegin() else { return }
+        currentTranscription = nil
         
         isProcessing = true
         processingPhase = .loading
         errorMessage = nil
         
+        let requestedModel = whisperState.currentTranscriptionModel
+        let enhance = whisperState.enhancementService?.isEnhancementEnabled == true
         currentTask = Task {
             do {
-                guard let currentModel = whisperState.currentTranscriptionModel else {
+                guard let currentModel = requestedModel else {
                     throw TranscriptionError.noModelSelected
                 }
 
@@ -70,14 +72,15 @@ class AudioTranscriptionManager: ObservableObject {
                 let audioAsset = AVURLAsset(url: url)
                 let duration = CMTimeGetSeconds(try await audioAsset.load(.duration))
 
-                let recordingsDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                    .appendingPathComponent("com.embervista.EmberType")
-                    .appendingPathComponent("Recordings")
+                let recordingsDirectory = TranscriptionDelivery.recordings
 
                 let fileName = "transcribed_\(UUID().uuidString).wav"
                 let permanentURL = recordingsDirectory.appendingPathComponent(fileName)
 
                 try FileManager.default.createDirectory(at: recordingsDirectory, withIntermediateDirectories: true)
+                try serviceRegistry.requireActiveLicense()
+                var delivered = false
+                defer { if !delivered { TranscriptionDelivery.discardCopy(permanentURL.absoluteString) } }
                 try audioProcessor.saveSamplesAsWav(samples: samples, to: permanentURL)
 
                 processingPhase = .transcribing
@@ -98,73 +101,29 @@ class AudioTranscriptionManager: ObservableObject {
 
                 text = WordReplacementService.shared.applyReplacements(to: text, using: modelContext)
                 
-                // Handle enhancement if enabled
-                if let enhancementService = whisperState.enhancementService,
-                   enhancementService.isEnhancementEnabled,
-                   enhancementService.isConfigured {
+                let transcription = Transcription(
+                    text: text,
+                    duration: duration,
+                    audioFileURL: permanentURL.absoluteString,
+                    transcriptionModelName: currentModel.displayName,
+                    transcriptionDuration: transcriptionDuration,
+                    powerModeName: powerModeName,
+                    powerModeEmoji: powerModeEmoji
+                )
+                if enhance, let service = whisperState.enhancementService, service.isEnhancementEnabled, service.isConfigured {
                     processingPhase = .enhancing
-                    do {
-                        // inside the enhancement success path where transcription is created
-                        let (enhancedText, enhancementDuration, promptName) = try await enhancementService.enhance(text)
-                        let transcription = Transcription(
-                            text: text,
-                            duration: duration,
-                            enhancedText: enhancedText,
-                            audioFileURL: permanentURL.absoluteString,
-                            transcriptionModelName: currentModel.displayName,
-                            aiEnhancementModelName: enhancementService.getAIService()?.currentModel,
-                            promptName: promptName,
-                            transcriptionDuration: transcriptionDuration,
-                            enhancementDuration: enhancementDuration,
-                            aiRequestSystemMessage: enhancementService.lastSystemMessageSent,
-                            aiRequestUserMessage: enhancementService.lastUserMessageSent,
-                            powerModeName: powerModeName,
-                            powerModeEmoji: powerModeEmoji
-                        )
-                        modelContext.insert(transcription)
-                        try modelContext.save()
-                        NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
-                        currentTranscription = transcription
-                    } catch {
-                        logger.error("Enhancement failed: \(error.localizedDescription)")
-                        let transcription = Transcription(
-                            text: text,
-                            duration: duration,
-                            audioFileURL: permanentURL.absoluteString,
-                            transcriptionModelName: currentModel.displayName,
-                            promptName: nil,
-                            transcriptionDuration: transcriptionDuration,
-                            powerModeName: powerModeName,
-                            powerModeEmoji: powerModeEmoji
-                        )
-                        modelContext.insert(transcription)
-                        try modelContext.save()
-                        NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
-                        currentTranscription = transcription
-                    }
-                } else {
-                    let transcription = Transcription(
-                        text: text,
-                        duration: duration,
-                        audioFileURL: permanentURL.absoluteString,
-                        transcriptionModelName: currentModel.displayName,
-                        promptName: nil,
-                        transcriptionDuration: transcriptionDuration,
-                        powerModeName: powerModeName,
-                        powerModeEmoji: powerModeEmoji
-                    )
-                    modelContext.insert(transcription)
-                    try modelContext.save()
-                    NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
-                    currentTranscription = transcription
+                    try await TranscriptionDelivery.enhance(transcription, with: service, registry: serviceRegistry)
                 }
-                
+                try TranscriptionDelivery.deliver(transcription, in: modelContext, registry: serviceRegistry)
+                delivered = true
+                currentTranscription = transcription
+
                 processingPhase = .completed
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                await finishProcessing()
+                finishProcessing()
                 
             } catch {
-                await handleError(error)
+                if Task.isCancelled { finishProcessing() } else { handleError(error) }
             }
         }
     }
@@ -199,7 +158,7 @@ enum TranscriptionError: Error, LocalizedError {
         case .updateRequired:
             return "This version of EmberType needs updating. Choose Check for Updates in the EmberType menu."
         case .trialExpired:
-            return "Your EmberType trial has ended. Upgrade to EmberType Pro to keep transcribing."
+            return "Open EmberType Pro to check your trial or activate this Mac."
         case .noModelSelected:
             return "No transcription model selected"
         case .transcriptionCancelled:

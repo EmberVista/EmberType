@@ -46,13 +46,13 @@ struct VocabularyView: View {
         VStack(alignment: .leading, spacing: 20) {
             GroupBox {
                 Label {
-                    Text("Add words to help EmberType recognize them properly. (Requires AI enhancement)")
+                    Text("Names and technical terms help your enhancement provider correct spelling. Requires text enhancement.")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "info.circle.fill")
-                        .foregroundColor(.blue)
+                        .foregroundStyle(Ember.ink)
                 }
             }
 

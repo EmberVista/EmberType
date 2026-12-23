@@ -1,49 +1,24 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report a reproducible issue in EmberType
 title: ''
 labels: bug
 assignees: ''
-
 ---
 
-## Bug Report
+This report is public. For purchase or activation help, visit https://embertype.com/docs/#license-help. Keep license keys, audio, transcripts, personal details and unedited logs out of this issue.
 
-### **Describe the bug**
-A clear and concise description of what the bug is.
+## What happened?
 
-### **To Reproduce**
-Describe how to reproduce the issue.
+Describe what you expected and what you saw instead.
 
-### **Expected behavior**
-A clear and concise description of what you expected to happen.
+## Steps to reproduce
 
-### **Screenshots**
-If applicable, add screenshots to help explain your problem.
+Use an invented phrase if the issue involves dictation. Include the app you were dictating into and whether it also happens in TextEdit.
 
-> **System Information**
->
-> Copy the system information from EmberType's **Dashboard tab** (there's a copy button next to the "Feedback or Issues?" button) and paste it here.
+## Environment
 
-```
-Paste the copied system information here (includes EmberType version, macOS version, hardware specs, transcription settings, and all configuration details)
-```
-
-### **Logs and Error Messages**
-Include any error messages, logs, or crash reports:
-
-```
-Paste error messages or logs here
-```
-
-### **Additional Context**
-- **Frequency**: [e.g., Happens every time, Intermittent, Only once]
-- **Impact**: [e.g., Prevents transcription, Affects accuracy, UI issue, Performance problem]
-- **Workarounds**: [Any temporary solutions you've found]
-
----
-
-**Before submitting:**
-- [ ] I have checked existing issues to avoid duplicates
-- [ ] I have tried restarting EmberType and my Mac
-- [ ] I have included all relevant environment and configuration details
+- EmberType version and build
+- macOS version and Apple chip
+- Speech model and language, if relevant
+- Whether text enhancement was on

@@ -1,0 +1,2 @@
+cryptography==48.0.1
+gunicorn==26.2.0

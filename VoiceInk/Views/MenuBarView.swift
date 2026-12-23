@@ -2,6 +2,7 @@ import SwiftUI
 import LaunchAtLogin
 
 struct MenuBarView: View {
+    @EnvironmentObject var license: LicenseViewModel
     @EnvironmentObject var whisperState: WhisperState
     @EnvironmentObject var hotkeyManager: HotkeyManager
     @EnvironmentObject var menuBarManager: MenuBarManager
@@ -24,9 +25,7 @@ struct MenuBarView: View {
             Menu {
                 ForEach(whisperState.usableModels, id: \.id) { model in
                     Button {
-                        Task {
-                            await whisperState.setDefaultTranscriptionModel(model)
-                        }
+                        whisperState.setDefaultTranscriptionModel(model)
                     } label: {
                         HStack {
                             Text(model.displayName)
@@ -203,6 +202,14 @@ struct MenuBarView: View {
             }
             .keyboardShortcut("h", modifiers: [.command, .shift])
             
+            Button("Home") {
+                menuBarManager.openMainWindowAndNavigate(to: "Dashboard")
+            }
+
+            Button(license.licenseState == .licensed ? "Manage License" : "Upgrade or Activate…") {
+                license.requestActivation()
+            }
+
             Button("Settings") {
                 menuBarManager.openMainWindowAndNavigate(to: "Settings")
             }
@@ -225,6 +232,8 @@ struct MenuBarView: View {
             }
             .disabled(!updaterViewModel.canCheckForUpdates)
             
+            Button("Software Licenses…") { SoftwareLicenses.show() }
+
             Button("Help and Support") {
                 EmailSupport.openSupportEmail()
             }

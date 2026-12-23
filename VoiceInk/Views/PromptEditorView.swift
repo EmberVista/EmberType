@@ -348,7 +348,7 @@ struct TriggerWordsEditor: View {
                 
                 InfoTip(
                     title: "Trigger Words",
-                    message: "Add multiple words that can activate this prompt."
+                    message: "When text enhancement is on, say one of these words at the beginning or end to use this prompt."
                 )
             }
             

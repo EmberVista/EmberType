@@ -1,6 +1,29 @@
 # Changelog
 
-All notable changes to EmberType will be documented in this file.
+## 2.0 (216) — December 23, 2026 UTC
+
+EmberType 2.0 is a free update for existing license holders. Your selected model and downloaded models carry over. Connect to the internet the first time you open 2.0 to verify your purchase or remaining trial time.
+
+### Dictation and transcription
+
+- Home now brings your microphone, shortcut, speech model and language together. **Try dictation** lets you practice without putting the result in History or on the clipboard.
+- Search both original and enhanced transcripts. Open one in a separate window, copy or export it, or transcribe it again. Hide recent previews on Home before sharing your screen.
+- Set your usual typing speed in Usage to personalize the time-saved estimate.
+- EmberType preserves new clipboard content copied while it inserts text. File imports check for incomplete audio before saving a transcript.
+
+### Local speech models
+
+- Added Parakeet Ultra, Cohere Transcribe 2 and Cohere Transcribe 2 Nano. Both Cohere models are in beta.
+- Compare models for one or two languages, including download sizes and measured results where available. The [benchmark report](https://embertype.com/recommended-models/) covers 682 public recordings across 17 languages and 13 models.
+- Model downloads show progress and verify the files before use. An interrupted download leaves an existing model in place.
+- Updated FluidAudio to 0.18.8 and whisper.cpp to 1.9.6.
+
+### Licenses and updates
+
+- A seven-day trial begins with an online check. Reinstalling preserves the original deadline. After setup, downloaded speech models work offline.
+- Activate a Mac without restarting EmberType. [Retrieve your key or manage devices](https://embertype.com/docs/#license-help) with your checkout email. Saved transcripts remain available when a trial expires.
+- Sparkle 2.11.0 verifies the signed update feed, checks the app identity and verifies a download before extraction.
+- **Software Licenses** now includes searchable credits and license text that you can read offline.
 
 ## [1.1.2] - 2026-10-02
 

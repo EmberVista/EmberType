@@ -14,6 +14,7 @@ class AIEnhancementService: ObservableObject {
 
     @Published var isEnhancementEnabled: Bool {
         didSet {
+            if !isEnhancementEnabled { clearCapturedContexts() }
             UserDefaults.standard.set(isEnhancementEnabled, forKey: "isAIEnhancementEnabled")
             if isEnhancementEnabled && selectedPromptId == nil {
                 selectedPromptId = customPrompts.first?.id
@@ -25,12 +26,14 @@ class AIEnhancementService: ObservableObject {
 
     @Published var useClipboardContext: Bool {
         didSet {
+            if !useClipboardContext { lastCapturedClipboard = nil }
             UserDefaults.standard.set(useClipboardContext, forKey: "useClipboardContext")
         }
     }
 
     @Published var useScreenCaptureContext: Bool {
         didSet {
+            if !useScreenCaptureContext { screenGeneration = UUID(); screenCaptureService.lastCapturedText = nil }
             UserDefaults.standard.set(useScreenCaptureContext, forKey: "useScreenCaptureContext")
             NotificationCenter.default.post(name: .AppSettingsDidChange, object: nil)
         }
@@ -402,23 +405,24 @@ class AIEnhancementService: ObservableObject {
         }
     }
 
-    func captureScreenContext() async {
-        guard CGPreflightScreenCaptureAccess() else {
-            return
-        }
+    private var screenGeneration = UUID()
 
-        if let capturedText = await screenCaptureService.captureAndExtractText() {
-            await MainActor.run {
-                self.objectWillChange.send()
-            }
-        }
+    func captureScreenContext() async {
+        guard isEnhancementEnabled, useScreenCaptureContext, isConfigured, CGPreflightScreenCaptureAccess() else { return }
+        let generation = screenGeneration
+        let text = await screenCaptureService.captureAndExtractText()
+        // Never reuse OCR from a dismissed or superseded recording.
+        guard screenGeneration == generation, isEnhancementEnabled, useScreenCaptureContext else { return }
+        screenCaptureService.lastCapturedText = text
     }
 
     func captureClipboardContext() {
+        guard isEnhancementEnabled, useClipboardContext, isConfigured else { return }
         lastCapturedClipboard = NSPasteboard.general.string(forType: .string)
     }
-    
+
     func clearCapturedContexts() {
+        screenGeneration = UUID()
         lastCapturedClipboard = nil
         screenCaptureService.lastCapturedText = nil
     }

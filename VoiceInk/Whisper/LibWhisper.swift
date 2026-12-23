@@ -28,6 +28,18 @@ actor WhisperContext {
         }
     }
 
+    // The app may remember a language chosen for a different checkpoint.
+    // The language token block ends just before the translate task token.
+    // A v3 Cantonese selection must never become a task token on older models.
+    func languageForModel(_ preference: String) -> String {
+        guard let context else { return "auto" }
+        guard whisper_is_multilingual(context) != 0 else { return "en" }
+        guard preference != "auto" else { return "auto" }
+        let id = whisper_lang_id(preference)
+        guard id >= 0, whisper_token_lang(context, id) < whisper_token_translate(context) else { return "auto" }
+        return preference
+    }
+
     func fullTranscribe(samples: [Float]) -> Bool {
         guard let context = context else { return false }
         
@@ -35,7 +47,7 @@ actor WhisperContext {
         var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
         
         // Read language directly from UserDefaults
-        let selectedLanguage = UserDefaults.standard.string(forKey: "SelectedLanguage") ?? "auto"
+        let selectedLanguage = languageForModel(UserDefaults.standard.string(forKey: "SelectedLanguage") ?? "auto")
         if selectedLanguage != "auto" {
             languageCString = Array(selectedLanguage.utf8CString)
             params.language = languageCString?.withUnsafeBufferPointer { ptr in
@@ -56,9 +68,10 @@ actor WhisperContext {
             params.initial_prompt = nil
         }
         
-        params.print_realtime = true
+        // Never send dictated text or segment timestamps to the console.
+        params.print_realtime = false
         params.print_progress = false
-        params.print_timestamps = true
+        params.print_timestamps = false
         params.print_special = false
         params.translate = false
         params.n_threads = Int32(maxThreads)

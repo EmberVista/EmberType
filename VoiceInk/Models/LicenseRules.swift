@@ -28,6 +28,18 @@ enum LicenseRules {
         key.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Reject common clipboard mistakes before any text leaves the Mac.
+    /// Keep legacy keys working without assuming one particular key prefix.
+    static func purchaseKey(_ input: String) -> String? {
+        let key = cleaned(input)
+        guard !key.isEmpty, key.utf8.count <= 256,
+              key.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              key.rangeOfCharacter(from: .controlCharacters) == nil,
+              !key.contains("@"), !key.contains("://"), !key.contains("/"),
+              !key.lowercased().hasPrefix("www.") else { return nil }
+        return key
+    }
+
     static func isMasterKey(_ key: String) -> Bool {
         masterKeyHashes.contains(sha256(cleaned(key).uppercased()))
     }

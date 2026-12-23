@@ -77,7 +77,9 @@ final class ModelPrewarmService: ObservableObject {
         let startTime = Date()
 
         do {
-            let _ = try await serviceRegistry.transcribe(audioURL: audioURL, model: currentModel)
+            // Release the temporary instance, especially the 4 GB Cohere checkpoint.
+            defer { serviceRegistry.cleanup() }
+            let _ = try await serviceRegistry.transcribe(audioURL: audioURL, model: currentModel, presentLicense: false)
             let duration = Date().timeIntervalSince(startTime)
 
             logger.notice("🌅 Prewarm completed in \(String(format: "%.2f", duration))s")
@@ -103,7 +105,7 @@ final class ModelPrewarmService: ObservableObject {
         }
 
         switch model.provider {
-        case .local, .parakeet:
+        case .local, .parakeet, .cohere:
             return true
         default:
             logger.notice("🌅 Skipping prewarm - cloud models don't need it")

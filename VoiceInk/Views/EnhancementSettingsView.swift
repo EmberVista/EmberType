@@ -22,12 +22,18 @@ struct EnhancementSettingsView: View {
         ZStack(alignment: .topLeading) {
             Form {
                 Section {
+                    Text("Text enhancement").font(.system(size: 19, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Optional. Your provider receives the transcript, vocabulary and any enabled context. For offline dictation, leave enhancement off and use a local speech model.")
+                        .font(.system(size: 13)).foregroundStyle(Ember.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Section {
                     Toggle(isOn: $enhancementService.isEnhancementEnabled) {
                         HStack(spacing: 4) {
-                            Text("Enable Enhancement")
+                            Text("Enhance transcripts")
                             InfoTip(
                                 title: "AI Enhancement",
-                                message: "AI enhancement lets you pass the transcribed audio through LLMs to post-process using different prompts suitable for different use cases like e-mails, summary, writing, etc.",
+                                message: "Send transcribed text to your selected provider for cleanup, formatting or a summary. Assistant prompts can include selected text.",
                                 learnMoreURL: "https://embertype.com/docs/enhancements-configuring-models"
                             )
                         }
@@ -40,7 +46,7 @@ struct EnhancementSettingsView: View {
                                 Text("Clipboard Context")
                                 InfoTip(
                                     title: "Clipboard Context",
-                                    message: "Use text from clipboard to understand the context"
+                                    message: "Include clipboard text in requests to your provider. This may include private information."
                                 )
                             }
                         }
@@ -51,13 +57,13 @@ struct EnhancementSettingsView: View {
                                 Text("Screen Context")
                                 InfoTip(
                                     title: "Context Awareness",
-                                    message: "Learn what is on the screen to understand the context"
+                                    message: "Include text from your active window in requests to your provider. This requires Screen Recording permission."
                                 )
                             }
                         }
                         .toggleStyle(.switch)
                     }
-                    .opacity(enhancementService.isEnhancementEnabled ? 1.0 : 0.8)
+                    .disabled(!enhancementService.isEnhancementEnabled)
                 } header: {
                     Text("General")
                 }
@@ -124,7 +130,8 @@ struct EnhancementSettingsView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .background(Color(NSColor.controlBackgroundColor))
+            .scrollContentBackground(.hidden)
+            .background(Ember.page)
             .disabled(isPanelOpen)
             .blur(radius: isPanelOpen ? 2 : 0)
             .animation(.spring(response: 0.4, dampingFraction: 0.9), value: isPanelOpen)

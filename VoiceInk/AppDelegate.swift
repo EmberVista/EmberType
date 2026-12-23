@@ -3,6 +3,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor private var pendingActivation = false
+    @MainActor weak var licenseViewModel: LicenseViewModel? {
+        didSet {
+            guard pendingActivation, let licenseViewModel else { return }
+            pendingActivation = false
+            licenseViewModel.requestActivation(fromCheckout: true)
+        }
+    }
     weak var menuBarManager: MenuBarManager?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -26,7 +34,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var pendingOpenFileURL: URL?
     
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first(where: { SupportedMedia.isSupported(url: $0) }) else {
+        if urls.contains(where: PurchaseLink.opensActivation) {
+            if let licenseViewModel { licenseViewModel.requestActivation(fromCheckout: true) }
+            else { pendingActivation = true }
+            return
+        }
+        guard let url = urls.first(where: { $0.isFileURL && SupportedMedia.isSupported(url: $0) }) else {
             return
         }
         

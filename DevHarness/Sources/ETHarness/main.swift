@@ -1,64 +1,63 @@
 import Foundation
-import FluidAudio
+import LocalSpeech
 
-
-// Usage: ETHarness v2|v3 file1.wav [file2.wav ...]
-// Runs each file through Parakeet and the dictation text pipeline in the same
-// order as WhisperState (output filter → trim → spoken punctuation) and prints
-// one JSON line per file.
+// Use exactly the same on-disk model loader, audio reader, VAD, and decoder as the app.
 let args = CommandLine.arguments
-guard args.count >= 3 else {
-    FileHandle.standardError.write("usage: ETHarness v2|v3 files...\n".data(using: .utf8)!)
+let models: [String: SpeechModel] = ["v2": .v2, "v3": .v3, "ultra": .ultra, "nano": .nano, "cohere": .cohere]
+guard args.count >= 3, let model = models[args[1]] else {
+    FileHandle.standardError.write(Data("usage: ETHarness v2|v3|ultra|nano|cohere files...\n".utf8))
     exit(2)
 }
-let version: AsrModelVersion = args[1] == "v2" ? .v2 : .v3
-
-// Same reader as ParakeetTranscriptionService.readAudioSamples (16 kHz mono Int16, 44-byte header).
-func readAudioSamples(_ url: URL) throws -> [Float] {
-    let data = try Data(contentsOf: url)
-    return stride(from: 44, to: data.count, by: 2).map {
-        data[$0..<$0 + 2].withUnsafeBytes {
-            max(-1.0, min(Float(Int16(littleEndian: $0.load(as: Int16.self))) / 32767.0, 1.0))
-        }
+let env = ProcessInfo.processInfo.environment
+let store: SpeechStore
+if let directory = env["ETHARNESS_MODELS"] {
+    let root = URL(fileURLWithPath: directory)
+    store = SpeechStore(root: root, legacyRoot: root, legacyModels: [.v2, .v3])
+} else {
+    // The CLI has its own preferences domain. Include original app caches.
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    store = SpeechStore(root: support.appendingPathComponent("com.embervista.EmberType/SpeechModels"),
+                        legacyRoot: support.appendingPathComponent("FluidAudio/Models"), legacyModels: [.v2, .v3])
+}
+if env["ETHARNESS_DOWNLOAD"] == "1" {
+    guard env["ETHARNESS_MODELS"] != nil else { exit(2) }
+    do {
+        try await store.download(model) { _ in }
+    } catch {
+        FileHandle.standardError.write(Data("Download failed for \(model.displayName). \(error.localizedDescription)\n".utf8))
+        exit(1)
     }
 }
-
-let manager = AsrManager(config: .default)
-let models = try await AsrModels.loadFromCache(configuration: nil, version: version)
-try await manager.initialize(models: models)
-
-// ETHARNESS_TOKENS=1 prints per-token timings instead (for investigating the model).
-if ProcessInfo.processInfo.environment["ETHARNESS_TOKENS"] == "1" {
-    for path in args.dropFirst(2) {
-        let result = try await manager.transcribe(readAudioSamples(URL(fileURLWithPath: path)))
-        print("## \(path)\n\(result.text)")
-        for t in result.tokenTimings ?? [] {
-            print(String(format: "%6.2f %6.2f %5.2f  %@", t.startTime, t.endTime, t.confidence, t.token))
-        }
-    }
-    exit(0)
-}
-
+let engine = SpeechEngine(store: store)
+var failed = false
 for path in args.dropFirst(2) {
     let url = URL(fileURLWithPath: path)
     var obj: [String: String] = ["file": url.lastPathComponent]
     do {
-        // Same steps as ParakeetTranscriptionService.transcribe with the mode on.
-        let samples = try readAudioSamples(url)
-        let result = try await manager.transcribe(samples)
-        let raw = result.text
-        let tokens = (result.tokenTimings ?? []).map {
-            SpokenPunctuationProcessor.TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime)
+        let start = Date()
+        let result = try await engine.transcribe(url, model: model, language: env["ETHARNESS_LANGUAGE"])
+        obj["seconds"] = String(Date().timeIntervalSince(start))
+        if env["ETHARNESS_TOKENS"] == "1" {
+            print("## \(path)\n\(result.text)")
+            for t in result.tokens {
+                print(String(format: "%6.2f %6.2f %5.2f  %@", t.start, t.end, t.confidence, t.text))
+            }
+            continue
         }
-        let restored = SpokenPunctuationProcessor.restoreSpokenPunctuationWords(tokens: tokens, samples: samples) ?? raw
+        let tokens = result.tokens.map {
+            SpokenPunctuationProcessor.TimedToken(text: $0.text, start: $0.start, end: $0.end)
+        }
+        let restored = SpokenPunctuationProcessor.restoreSpokenPunctuationWords(tokens: tokens, samples: result.samples) ?? result.text
         let filtered = TranscriptionOutputFilter.filter(restored).trimmingCharacters(in: .whitespacesAndNewlines)
-        obj["raw"] = raw
+        obj["raw"] = result.text
         obj["restored"] = restored
         obj["mid"] = SpokenPunctuationProcessor.process(filtered, capitalizeFirstWord: false)
         obj["start"] = SpokenPunctuationProcessor.process(filtered, capitalizeFirstWord: true)
     } catch {
+        failed = true
         obj["error"] = "\(error)"
     }
     let json = try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
-    print(String(data: json, encoding: .utf8)!)
+    print(String(decoding: json, as: UTF8.self))
 }
+if failed { exit(1) }

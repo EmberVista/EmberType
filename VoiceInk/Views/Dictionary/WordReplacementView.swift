@@ -66,14 +66,14 @@ struct WordReplacementView: View {
         VStack(alignment: .leading, spacing: 20) {
             GroupBox {
                 Label {
-                    Text("Define word replacements to automatically replace specific words or phrases")
+                    Text("Try “my sign off” → “Best regards”. Separate other spoken versions with commas.")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Button(action: { showInfoPopover.toggle() }) {
                         Image(systemName: "info.circle.fill")
-                            .foregroundColor(.blue)
+                            .foregroundStyle(Ember.ink)
                     }
                     .buttonStyle(.plain)
                     .popover(isPresented: $showInfoPopover) {
@@ -83,7 +83,7 @@ struct WordReplacementView: View {
             }
 
             HStack(spacing: 8) {
-                TextField("Original text (use commas for multiple)", text: $originalWord)
+                TextField("When I say…", text: $originalWord)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 13))
 
@@ -92,24 +92,14 @@ struct WordReplacementView: View {
                     .font(.system(size: 10))
                     .frame(width: 10)
 
-                TextField("Replacement text", text: $replacementWord)
+                TextField("Type this instead…", text: $replacementWord)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 13))
                     .onSubmit { addReplacement() }
 
-                if shouldShowAddButton {
-                    Button(action: addReplacement) {
-                        Image(systemName: "plus.circle.fill")
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.blue)
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(originalWord.isEmpty || replacementWord.isEmpty)
-                    .help("Add word replacement")
-                }
+                Button("Add", action: addReplacement)
+                    .buttonStyle(EmberButtonStyle(kind: .primary)).disabled(!shouldShowAddButton || originalWord.isEmpty || replacementWord.isEmpty)
             }
-            .animation(.easeInOut(duration: 0.2), value: shouldShowAddButton)
 
             if !wordReplacements.isEmpty {
                 VStack(spacing: 0) {

@@ -10,6 +10,16 @@
 	<false/>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUEnableJavaScript</key>
+	<false/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
 	<key>SUFeedURL</key>
 	<string>https://embertype.com/appcast.xml</string>
 	<key>SUPublicEDKey</key>
@@ -19,7 +29,22 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>EmberType needs to interact with your browser to detect the current website for applying website-specific configurations.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>EmberType needs screen recording access to understand context from your screen for improved transcription accuracy.</string>
+	<string>Allow this only for system audio recording or the optional on-screen text context used by text enhancement. Microphone dictation works without it.</string>
+	<key>EmberPolarBenefits</key>
+	<string>$(EMBER_POLAR_BENEFIT_IDS)</string>
+	<key>EmberTrialPublicKey</key>
+	<string>$(EMBER_TRIAL_PUBLIC_KEY)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.embervista.EmberType.activation</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>embertype</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

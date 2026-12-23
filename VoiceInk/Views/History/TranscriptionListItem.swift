@@ -2,70 +2,31 @@ import SwiftUI
 
 struct TranscriptionListItem: View {
     let transcription: Transcription
-    let isSelected: Bool
-    let isChecked: Bool
+    let isSelected, multi, isChecked: Bool
     let onSelect: () -> Void
-    let onToggleCheck: () -> Void
+    @State private var hover = false
+    private var marked: Bool { multi ? isChecked : isSelected }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Toggle("", isOn: Binding(
-                get: { isChecked },
-                set: { _ in onToggleCheck() }
-            ))
-            .toggleStyle(CircularCheckboxStyle())
-            .labelsHidden()
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(transcription.timestamp, format: .dateTime.month(.abbreviated).day().hour().minute())
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
+        Button(action: onSelect) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 7) {
+                    Image(systemName: multi ? (isChecked ? "checkmark.circle.fill" : "circle") : transcription.recordingSymbol)
+                    Text(transcription.timestamp, format: .dateTime.hour().minute())
                     Spacer()
-                    if transcription.duration > 0 {
-                        Text(transcription.duration.formatTiming())
-                            .font(.system(size: 10, weight: .medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(
-                                RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard, style: .continuous)
-                                    .fill(Color.secondary.opacity(0.1))
-                            )
-                            .foregroundColor(.secondary)
-                    }
+                    Text(transcription.shortDuration).monospacedDigit()
                 }
-
-                Text(transcription.enhancedText ?? transcription.text)
-                    .font(.system(size: 12, weight: .regular))
-                    .lineLimit(2)
-                    .foregroundColor(.primary)
+                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(marked ? Ember.ink : Ember.secondary)
+                Text(transcription.isReadable ? String(transcription.readableText.prefix(180)) :
+                        transcription.emptyResultTitle)
+                    .font(.system(size: 13.5, weight: marked ? .medium : .regular))
+                    .lineSpacing(2).lineLimit(2).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(11).background(marked ? Ember.selection : hover ? Ember.raised : .clear,
+                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(10)
-        .background {
-            if isSelected {
-                RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard, style: .continuous)
-                    .fill(Color(NSColor.selectedContentBackgroundColor).opacity(0.3))
-            } else {
-                RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard, style: .continuous)
-                    .fill(.thinMaterial)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onSelect() }
-    }
-}
-
-struct CircularCheckboxStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button(action: {
-            configuration.isOn.toggle()
-        }) {
-            Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
-                .symbolRenderingMode(.hierarchical)
-                .foregroundColor(configuration.isOn ? Color(NSColor.controlAccentColor) : .secondary)
-                .font(.system(size: 18))
-        }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).onHover { hover = $0 }.accessibilityAddTraits(marked ? .isSelected : [])
     }
 }

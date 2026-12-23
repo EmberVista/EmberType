@@ -100,6 +100,7 @@ class LastTranscriptionService: ObservableObject {
     
     static func retryLastTranscription(from modelContext: ModelContext, whisperState: WhisperState) {
         Task { @MainActor in
+            guard whisperState.serviceRegistry.mayBegin() else { return }
             guard let lastTranscription = getLastTranscription(from: modelContext),
                   let audioURLString = lastTranscription.audioFileURL,
                   let audioURL = URL(string: audioURLString),
@@ -124,11 +125,10 @@ class LastTranscriptionService: ObservableObject {
                 let newTranscription = try await transcriptionService.retranscribeAudio(from: audioURL, using: currentModel)
                 
                 let textToCopy = newTranscription.enhancedText?.isEmpty == false ? newTranscription.enhancedText! : newTranscription.text
-                ClipboardManager.copyToClipboard(textToCopy)
-                
+                let copied = ClipboardManager.copyToClipboard(textToCopy)
                 NotificationManager.shared.showNotification(
-                    title: "Copied to clipboard",
-                    type: .success
+                    title: copied ? "Copied to clipboard" : "Couldn’t copy the transcript",
+                    type: copied ? .success : .error
                 )
             } catch {
                 NotificationManager.shared.showNotification(

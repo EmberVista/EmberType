@@ -173,26 +173,10 @@ struct PermissionCard: View {
             }
             
             if !isGranted {
-                Button(action: buttonAction) {
-                    HStack {
-                        Text(buttonTitle)
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                    }
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.accentColor, Color.accentColor.opacity(0.8)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .cornerRadius(DesignTokens.cornerRadiusCard)
+                HStack {
+                    Spacer()
+                    Button(buttonTitle, action: buttonAction).buttonStyle(EmberButtonStyle(kind: .primary))
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding()
@@ -208,12 +192,13 @@ struct PermissionsView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
+            VStack(spacing: 20) {
                 // Header
                 CompactHeroSection(
                     icon: "shield.lefthalf.filled",
-                    title: "App Permissions",
-                    description: "EmberType requires the following permissions to function properly"
+                    title: "Permissions",
+                    description: "Dictation uses your microphone and Accessibility. Screen recording is optional.",
+                    backToSettings: true
                 )
                 
                 // Permission Cards
@@ -223,13 +208,13 @@ struct PermissionsView: View {
                         icon: "keyboard",
                         title: "Keyboard Shortcut",
                         description: "Set up a keyboard shortcut to use EmberType anywhere",
-                        isGranted: hotkeyManager.selectedHotkey1 != .none,
+                        isGranted: hotkeyManager.dictationKey != nil,
                         buttonTitle: "Configure Shortcut",
                         buttonAction: {
                             NotificationCenter.default.post(
                                 name: .navigateToDestination,
                                 object: nil,
-                                userInfo: ["destination": "Settings"]
+                                userInfo: ["destination": "Shortcuts"]
                             )
                         },
                         checkPermission: { permissionManager.checkKeyboardShortcut() }
@@ -274,8 +259,8 @@ struct PermissionsView: View {
                     // Screen Recording Permission
                     PermissionCard(
                         icon: "rectangle.on.rectangle",
-                        title: "Screen Recording Access",
-                        description: "Allow EmberType to understand context from your screen for transcript Enhancement",
+                        title: "Screen recording · Optional",
+                        description: "Needed only for system audio or including on-screen text in enhancement requests.",
                         isGranted: permissionManager.isScreenRecordingEnabled,
                         buttonTitle: "Request Permission",
                         buttonAction: {
@@ -287,14 +272,14 @@ struct PermissionsView: View {
                         },
                         checkPermission: { permissionManager.checkScreenRecordingPermission() },
                         infoTipTitle: "Screen Recording Access",
-                        infoTipMessage: "EmberType captures on-screen text to understand the context of your voice input, which significantly improves transcription accuracy. Your privacy is important: this data is processed locally and is not stored.",
+                        infoTipMessage: "When Screen Context is on, EmberType extracts text on this Mac. The selected enhancement provider can receive that text. Ordinary local dictation requires no screen access.",
                         infoTipLink: "https://embertype.com/docs/contextual-awareness"
                     )
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 28).padding(.bottom, 20)
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Ember.page)
         .onAppear {
             permissionManager.checkAllPermissions()
         }

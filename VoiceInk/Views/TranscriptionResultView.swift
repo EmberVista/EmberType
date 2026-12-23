@@ -1,106 +1,54 @@
 import SwiftUI
-
-enum TranscriptionTab: String, CaseIterable {
-    case original = "Original"
-    case enhanced = "Enhanced"
-}
+import SwiftData
 
 struct TranscriptionResultView: View {
     let transcription: Transcription
-    
-    @State private var selectedTab: TranscriptionTab = .original
-    
-    private var availableTabs: [TranscriptionTab] {
-        var tabs: [TranscriptionTab] = [.original]
-        if transcription.enhancedText != nil {
-            tabs.append(.enhanced)
-        }
-        return tabs
-    }
-    
-    private var textForSelectedTab: String {
-        switch selectedTab {
-        case .original:
-            return transcription.text
-        case .enhanced:
-            return transcription.enhancedText ?? ""
-        }
-    }
-    
+    @State private var original = false
+
+    private var text: String { original ? transcription.text : transcription.readableText }
+
+    private var hasText: Bool { text.contains { !$0.isWhitespace } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Transcription Result")
-                .font(.headline)
-            
-            if availableTabs.count > 1 {
-                HStack(spacing: 2) {
-                    ForEach(availableTabs, id: \.self) { tab in
-                        TabButton(
-                            title: tab.rawValue,
-                            isSelected: selectedTab == tab,
-                            action: { selectedTab = tab }
-                        )
-                    }
-                    Spacer()
-                    AnimatedCopyButton(textToCopy: textForSelectedTab)
-                    AnimatedSaveButton(textToSave: textForSelectedTab)
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Transcript").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 8) {
+                        if let model = transcription.transcriptionModelName { Text(model).lineLimit(1) }
+                        Text(transcription.shortDuration).monospacedDigit()
+                    }.font(.callout).foregroundStyle(Ember.secondary)
                 }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 4)
-            } else {
-                HStack {
-                    Spacer()
-                    AnimatedCopyButton(textToCopy: textForSelectedTab)
-                    AnimatedSaveButton(textToSave: textForSelectedTab)
-                }
-            }
-            
-            ScrollView {
-                Text(textForSelectedTab)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            
-            HStack {
-                Text("Duration: \(formatDuration(transcription.duration))")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
                 Spacer()
+                if hasText && transcription.isReadable {
+                    AnimatedSaveButton(textToSave: text).id(original)
+                    CopyTranscriptButton(text: text).id(original)
+                }
             }
-        }
-        .padding()
-    }
-    
-    private func formatDuration(_ duration: TimeInterval) -> String {
-        let minutes = Int(duration) / 60
-        let seconds = Int(duration) % 60
-        return String(format: "%d:%02d", minutes, seconds)
-    }
-    
-    private struct TabButton: View {
-        let title: String
-        let isSelected: Bool
-        let action: () -> Void
-        
-        var body: some View {
-            Button(action: action) {
-                Text(title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? .white : .secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard)
-                            .fill(isSelected ? Color.accentColor : Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard)
-                                    .stroke(isSelected ? Color.clear : Color.secondary.opacity(0.3), lineWidth: 1)
-                            )
-                            .contentShape(.capsule)
-                    )
+            if hasText && transcription.modelContext == nil {
+                Label("Copy or save this text before leaving. It won’t appear in History.", systemImage: "clock.badge.xmark")
+                    .font(.callout).foregroundStyle(Ember.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.plain)
-            .animation(.easeInOut(duration: 0.2), value: isSelected)
+            if transcription.readableText != transcription.text {
+                Picker("Version", selection: $original) {
+                    Text("Enhanced").tag(false)
+                    Text("Original").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+            }
+            Divider()
+            ScrollView {
+                if hasText {
+                    Text(verbatim: text)
+                        .textSelection(.enabled).font(.system(size: 16)).lineSpacing(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Label(transcription.emptyResultTitle, systemImage: "text.bubble")
+                        .foregroundStyle(Ember.secondary).padding(24)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .padding(20)
     }
 }

@@ -110,9 +110,9 @@ class ImportExportService {
             useAppleScriptPaste: UserDefaults.standard.bool(forKey: keyUseAppleScriptPaste),
             recorderType: whisperState.recorderType,
             isTranscriptionCleanupEnabled: UserDefaults.standard.bool(forKey: keyIsTranscriptionCleanupEnabled),
-            transcriptionRetentionMinutes: UserDefaults.standard.integer(forKey: keyTranscriptionRetentionMinutes),
+            transcriptionRetentionMinutes: TranscriptionDelivery.retentionMinutes,
             isAudioCleanupEnabled: UserDefaults.standard.bool(forKey: keyIsAudioCleanupEnabled),
-            audioRetentionPeriod: UserDefaults.standard.integer(forKey: keyAudioRetentionPeriod),
+            audioRetentionPeriod: UserDefaults.standard.object(forKey: keyAudioRetentionPeriod) as? Int ?? 7,
 
             isSoundFeedbackEnabled: soundManager.isEnabled,
             isSystemMuteEnabled: mediaController.isSystemMuteEnabled,
@@ -166,6 +166,43 @@ class ImportExportService {
         }
     }
 
+    /// Validate the entire active policy before writing any defaults. Empty
+    /// or partial backups must never silently enable deletion or save more.
+    @MainActor
+    func importHistory(_ settings: GeneralSettings, confirm: (String) -> Bool) {
+        let defaults = UserDefaults.standard
+        guard let removeText = settings.isTranscriptionCleanupEnabled,
+              let removeAudio = settings.isAudioCleanupEnabled,
+              !(removeText && removeAudio) else { return }
+        let minutes = settings.transcriptionRetentionMinutes ?? -1
+        let days = settings.audioRetentionPeriod ?? -1
+        let periods = [0: "Don’t save new results. Remove all completed history and saved audio.",
+                       60: "Keep text and recordings for one hour.",
+                       1440: "Keep text and recordings for one day.",
+                       4320: "Keep text and recordings for three days.",
+                       10080: "Keep text and recordings for seven days."]
+        guard !removeText || periods[minutes] != nil,
+              !removeAudio || [1, 3, 7, 14, 30].contains(days) else { return }
+        let currentDays = defaults.object(forKey: keyAudioRetentionPeriod) as? Int ?? 7
+        guard defaults.bool(forKey: keyIsTranscriptionCleanupEnabled) != removeText
+                || defaults.bool(forKey: keyIsAudioCleanupEnabled) != removeAudio
+                || (removeText && TranscriptionDelivery.retentionMinutes != minutes)
+                || (removeAudio && currentDays != days) else { return }
+        let description: String
+        if removeText, let period = periods[minutes] {
+            description = period
+        } else if removeAudio {
+            description = "Keep text until you delete it. Remove recordings after \(days == 1 ? "one day" : "\(days) days")."
+        } else {
+            description = "Keep text and recordings on this Mac until you delete them."
+        }
+        guard confirm(description) else { return }
+        if removeText { defaults.set(minutes, forKey: keyTranscriptionRetentionMinutes) }
+        if removeAudio { defaults.set(days, forKey: keyAudioRetentionPeriod) }
+        defaults.set(removeAudio, forKey: keyIsAudioCleanupEnabled)
+        defaults.set(removeText, forKey: keyIsTranscriptionCleanupEnabled)
+    }
+
     @MainActor
     func importSettings(enhancementService: AIEnhancementService, whisperPrompt: WhisperPrompt, hotkeyManager: HotkeyManager, menuBarManager: MenuBarManager, mediaController: MediaController, playbackController: PlaybackController, soundManager: SoundManager, whisperState: WhisperState) {
         let openPanel = NSOpenPanel()
@@ -174,7 +211,7 @@ class ImportExportService {
         openPanel.canChooseDirectories = false
         openPanel.allowsMultipleSelection = false
         openPanel.title = "Import EmberType Settings"
-        openPanel.message = "Choose a settings file to import. This will overwrite ALL settings (prompts, power modes, dictionary, general app settings)."
+        openPanel.message = "Use a trusted backup. This replaces prompts, power modes, dictionary entries and preferences. Changes to history are confirmed separately."
 
         DispatchQueue.main.async {
             if openPanel.runModal() == .OK {
@@ -303,17 +340,14 @@ class ImportExportService {
                             whisperState.recorderType = recType
                         }
                         
-                        if let transcriptionCleanup = general.isTranscriptionCleanupEnabled {
-                            UserDefaults.standard.set(transcriptionCleanup, forKey: self.keyIsTranscriptionCleanupEnabled)
-                        }
-                        if let transcriptionMinutes = general.transcriptionRetentionMinutes {
-                            UserDefaults.standard.set(transcriptionMinutes, forKey: self.keyTranscriptionRetentionMinutes)
-                        }
-                        if let audioCleanup = general.isAudioCleanupEnabled {
-                            UserDefaults.standard.set(audioCleanup, forKey: self.keyIsAudioCleanupEnabled)
-                        }
-                        if let audioRetention = general.audioRetentionPeriod {
-                            UserDefaults.standard.set(audioRetention, forKey: self.keyAudioRetentionPeriod)
+                        self.importHistory(general) { description in
+                            let alert = NSAlert()
+                            alert.alertStyle = .warning
+                            alert.messageText = "Change how long EmberType keeps history?"
+                            alert.informativeText = description + "\n\nThis applies to existing history and future recordings. Deleted items can’t be recovered. Other settings will import either way."
+                            alert.addButton(withTitle: "Keep current settings")
+                            alert.addButton(withTitle: "Use backup settings")
+                            return alert.runModal() == .alertSecondButtonReturn
                         }
 
                         if let soundFeedback = general.isSoundFeedbackEnabled {
@@ -345,7 +379,7 @@ class ImportExportService {
                         }
                     }
 
-                    self.showRestartAlert(message: "Settings imported successfully from \(url.lastPathComponent). All settings (including general app settings) have been applied.")
+                    self.showRestartAlert(message: "Your settings were imported from \(url.lastPathComponent).")
 
                 } catch {
                     self.showAlert(title: "Import Error", message: "Error importing settings: \(error.localizedDescription). The file might be corrupted or not in the correct format.")
@@ -371,7 +405,7 @@ class ImportExportService {
         DispatchQueue.main.async {
             let alert = NSAlert()
             alert.messageText = "Import Successful"
-            alert.informativeText = message + "\n\nIMPORTANT: If you were using AI enhancement features, please make sure to reconfigure your API keys in the Enhancement section.\n\nIt is recommended to restart EmberType for all changes to take full effect."
+            alert.informativeText = message + "\n\nRestart EmberType to finish applying the changes. If you use a cloud provider, check your API keys on this Mac."
             alert.alertStyle = .informational
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Configure API Keys")

@@ -14,28 +14,37 @@ struct AudioTranscribeView: View {
     @State private var selectedPromptId: UUID?
     
     var body: some View {
-        ZStack {
-            Color(NSColor.controlBackgroundColor)
-                .ignoresSafeArea()
-            
-            VStack(spacing: 0) {
-                if transcriptionManager.isProcessing {
-                    processingView
-                } else {
-                    dropZoneView
-                }
-                
-                Divider()
-                    .padding(.vertical)
-                
-                // Show current transcription result
-                if let transcription = transcriptionManager.currentTranscription {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 19) {
+                if let transcription = transcriptionManager.currentTranscription, !transcriptionManager.isProcessing {
+                    EmberHeading("Transcribe file") {
+                        Button("New file…") {
+                            selectedAudioURL = nil
+                            isAudioFileSelected = false
+                            transcriptionManager.currentTranscription = nil
+                        }.buttonStyle(EmberButtonStyle())
+                    }
                     TranscriptionResultView(transcription: transcription)
+                        .frame(minHeight: 350, idealHeight: 440).emberPanel()
+                } else {
+                    CompactHeroSection(icon: "doc.waveform", title: "Transcribe file",
+                                       description: "Choose an audio or video file, then review the model before you start.")
+                    RecordingModelBar().disabled(transcriptionManager.isProcessing)
+                    if transcriptionManager.isProcessing {
+                        processingView.frame(maxWidth: .infinity)
+                    } else {
+                        dropZoneView.frame(maxWidth: .infinity)
+                    }
                 }
             }
+            .padding(.horizontal, 28).padding(.bottom, 25)
+        }
+        .background(Ember.page)
+        .onDisappear {
+            if !transcriptionManager.isProcessing { transcriptionManager.currentTranscription = nil }
         }
         .onDrop(of: [.fileURL, .data, .audio, .movie], isTargeted: $isDropTargeted) { providers in
-            if !transcriptionManager.isProcessing && !isAudioFileSelected {
+            if !transcriptionManager.isProcessing && !isAudioFileSelected && transcriptionManager.currentTranscription == nil {
                 handleDroppedFile(providers)
                 return true
             }
@@ -62,7 +71,7 @@ struct AudioTranscribeView: View {
         VStack(spacing: 16) {
             if isAudioFileSelected {
                 VStack(spacing: 16) {
-                    Text("Audio file selected: \(selectedAudioURL?.lastPathComponent ?? "")")
+                    Text("\(selectedAudioURL?.lastPathComponent ?? "")")
                         .font(.headline)
                     
                     // AI Enhancement Settings
@@ -70,7 +79,7 @@ struct AudioTranscribeView: View {
                         VStack(spacing: 16) {
                             // AI Enhancement and Prompt in the same row
                             HStack(spacing: 16) {
-                                Toggle("AI Enhancement", isOn: $isEnhancementEnabled)
+                                Toggle("Text enhancement", isOn: $isEnhancementEnabled)
                                     .toggleStyle(.switch)
                                     .onChange(of: isEnhancementEnabled) { oldValue, newValue in
                                         enhancementService.isEnhancementEnabled = newValue
@@ -126,7 +135,7 @@ struct AudioTranscribeView: View {
                     
                     // Action Buttons in a row
                     HStack(spacing: 12) {
-                        Button("Start Transcription") {
+                        Button("Transcribe file") {
                             if let url = selectedAudioURL {
                                 transcriptionManager.startProcessing(
                                     url: url,
@@ -135,9 +144,11 @@ struct AudioTranscribeView: View {
                                 )
                             }
                         }
-                        .buttonStyle(.borderedProminent)
-                        
-                        Button("Choose Different File") {
+                        .buttonStyle(EmberButtonStyle(kind: .primary))
+                        .disabled(whisperState.currentTranscriptionModel == nil)
+
+                        Button("Change file") {
+                            transcriptionManager.currentTranscription = nil
                             selectedAudioURL = nil
                             isAudioFileSelected = false
                         }
@@ -147,46 +158,41 @@ struct AudioTranscribeView: View {
                 .padding()
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard)
-                        .fill(Color(.windowBackgroundColor).opacity(0.4))
+                    RoundedRectangle(cornerRadius: 13)
+                        .fill(isDropTargeted ? Ember.selection : Ember.panel)
                         .overlay(
-                            RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard)
+                            RoundedRectangle(cornerRadius: 13)
                                 .strokeBorder(
                                     style: StrokeStyle(
-                                        lineWidth: 2,
+                                        lineWidth: 1,
                                         dash: [8]
                                     )
                                 )
-                                .foregroundColor(isDropTargeted ? .blue : .gray.opacity(0.5))
+                                .foregroundColor(isDropTargeted ? Ember.ink : Ember.secondary.opacity(0.4))
                         )
                     
                     VStack(spacing: 16) {
                         Image(systemName: "arrow.down.doc")
                             .font(.system(size: 32))
-                            .foregroundColor(isDropTargeted ? .blue : .gray)
+                            .foregroundColor(Ember.ink)
                         
-                        Text("Drop audio or video file here")
-                            .font(.headline)
+                        Text("Drop an audio or video file here")
+                            .font(.system(size: 16, weight: .semibold))
                         
-                        Text("or")
-                            .foregroundColor(.secondary)
-                        
-                        Button("Choose File") {
+                        Button("Choose file…") {
                             selectFile()
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(EmberButtonStyle(kind: .primary))
                     }
                     .padding(32)
                 }
-                .frame(height: 200)
-                .padding(.horizontal)
+                .frame(height: 217)
             }
             
-            Text("Supported formats: WAV, MP3, M4A, AIFF, MP4, MOV")
-                .font(.caption)
+            Text("WAV, MP3, M4A, AIFF, MP4, MOV, AAC, FLAC and CAF")
+                .font(.callout)
                 .foregroundColor(.secondary)
         }
-        .padding()
     }
     
     private var processingView: some View {
@@ -210,8 +216,7 @@ struct AudioTranscribeView: View {
         
         if panel.runModal() == .OK {
             if let url = panel.url {
-                selectedAudioURL = url
-                isAudioFileSelected = true
+                validateAndSetAudioFile(url)
             }
         }
     }
@@ -266,14 +271,10 @@ struct AudioTranscribeView: View {
     }
     
     private func validateAndSetAudioFile(_ url: URL) {
-        print("Attempting to validate file: \(url.path)")
-        
-        // Check if file exists
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            print("File does not exist at path: \(url.path)")
+        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else {
+            transcriptionManager.errorMessage = "Choose an audio or video file saved on this Mac."
             return
         }
-        
         // Try to access security scoped resource
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
@@ -283,9 +284,12 @@ struct AudioTranscribeView: View {
         }
         
         // Validate file type
-        guard SupportedMedia.isSupported(url: url) else { return }
+        guard SupportedMedia.isSupported(url: url) else {
+            transcriptionManager.errorMessage = "This file format isn’t supported. Try a WAV, M4A, MP3 or MP4 file."
+            return
+        }
         
-        print("File validated successfully: \(url.lastPathComponent)")
+        transcriptionManager.currentTranscription = nil
         selectedAudioURL = url
         isAudioFileSelected = true
     }

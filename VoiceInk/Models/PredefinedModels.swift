@@ -87,34 +87,24 @@ import Foundation
             supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .nativeApple)
         ),
         
-        // Parakeet Models
-        ParakeetModel(
-            name: "parakeet-tdt-0.6b-v2",
-            displayName: "Parakeet V2",
-            description: "NVIDIA's Parakeet V2 model optimized for lightning-fast English-only transcription.",
-            size: "474 MB",
-            speed: 0.99,
-            accuracy: 0.94,
-            ramUsage: 0.8,
-            supportedLanguages: getLanguageDictionary(isMultilingual: false, provider: .parakeet)
-        ),
-        ParakeetModel(
-            name: "parakeet-tdt-0.6b-v3",
-            displayName: "Parakeet V3",
-            description: "NVIDIA's Parakeet V3 model with multilingual support across English and 25 European languages.",
-            size: "494 MB",
-            speed: 0.99,
-            accuracy: 0.94,
-            ramUsage: 0.8,
-            supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .parakeet)
-        ),
-        
-         // Local Models
+        // Optional Core ML downloads. Leave existing model identifiers unchanged.
+        CoreMLSpeechModel(checkpoint: .v2, size: "466 MB",
+            description: "Fast English dictation from NVIDIA. Useful for short phrases and everyday writing."),
+        CoreMLSpeechModel(checkpoint: .v3, size: "485 MB",
+            description: "NVIDIA’s multilingual model detects English and 24 other European languages automatically."),
+        CoreMLSpeechModel(checkpoint: .ultra, size: "634 MB",
+            description: "Moondream’s version of Parakeet V3. Try it for speech with background noise or longer recordings."),
+        CoreMLSpeechModel(checkpoint: .nano, size: "457 MB",
+            description: "Compact multilingual dictation, including Arabic, Chinese, Japanese, Korean and Vietnamese. Choose the language for short phrases."),
+        CoreMLSpeechModel(checkpoint: .cohere, size: "4.3 GB",
+            description: "Cohere’s full-size multilingual model. Uses more memory and takes longer to transcribe than Nano."),
+
+         // Cantonese has a dedicated language token starting with Whisper Large v3.
          LocalModel(
              name: "ggml-tiny",
              displayName: "Tiny",
-             size: "75 MB",
-             supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .local),
+             size: "93 MB",
+             supportedLanguages: allLanguages.filter { $0.key != "yue" },
              description: "Tiny model, fastest, least accurate",
              speed: 0.95,
              accuracy: 0.6,
@@ -123,7 +113,7 @@ import Foundation
          LocalModel(
              name: "ggml-tiny.en",
              displayName: "Tiny (English)",
-             size: "75 MB",
+             size: "93 MB",
              supportedLanguages: getLanguageDictionary(isMultilingual: false, provider: .local),
              description: "Tiny model optimized for English, fastest, least accurate",
              speed: 0.95,
@@ -133,8 +123,8 @@ import Foundation
          LocalModel(
              name: "ggml-base",
              displayName: "Base",
-             size: "142 MB",
-             supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .local),
+             size: "186 MB",
+             supportedLanguages: allLanguages.filter { $0.key != "yue" },
              description: "Base model, good balance between speed and accuracy, supports multiple languages",
              speed: 0.85,
              accuracy: 0.72,
@@ -143,7 +133,7 @@ import Foundation
          LocalModel(
              name: "ggml-base.en",
              displayName: "Base (English)",
-             size: "142 MB",
+             size: "186 MB",
              supportedLanguages: getLanguageDictionary(isMultilingual: false, provider: .local),
              description: "Base model optimized for English, good balance between speed and accuracy",
              speed: 0.85,
@@ -153,8 +143,8 @@ import Foundation
          LocalModel(
              name: "ggml-large-v2",
              displayName: "Large v2",
-             size: "2.9 GB",
-             supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .local),
+             size: "4.3 GB",
+             supportedLanguages: allLanguages.filter { $0.key != "yue" },
              description: "Large model v2, slower than Medium but more accurate",
              speed: 0.3,
              accuracy: 0.96,
@@ -163,7 +153,7 @@ import Foundation
          LocalModel(
              name: "ggml-large-v3",
              displayName: "Large v3",
-             size: "2.9 GB",
+             size: "4.3 GB",
              supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .local),
              description: "Large model v3, very slow but most accurate",
              speed: 0.3,
@@ -173,7 +163,7 @@ import Foundation
          LocalModel(
              name: "ggml-large-v3-turbo",
              displayName: "Large v3 Turbo",
-             size: "1.5 GB",
+             size: "2.8 GB",
              supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .local),
              description:
              "Large model v3 Turbo, faster than v3 with similar accuracy",
@@ -184,7 +174,7 @@ import Foundation
          LocalModel(
              name: "ggml-large-v3-turbo-q5_0",
              displayName: "Large v3 Turbo (Quantized)",
-             size: "547 MB",
+             size: "574 MB",
              supportedLanguages: getLanguageDictionary(isMultilingual: true, provider: .local),
              description: "Quantized version of Large v3 Turbo, faster with slightly lower accuracy",
              speed: 0.75,

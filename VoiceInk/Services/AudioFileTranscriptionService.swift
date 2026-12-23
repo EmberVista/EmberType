@@ -31,12 +31,17 @@ class AudioTranscriptionService: ObservableObject {
     }
     
     func retranscribeAudio(from url: URL, using model: any TranscriptionModel) async throws -> Transcription {
+        try serviceRegistry.requireActiveLicense()
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw TranscriptionError.noAudioFile
         }
         
-        await MainActor.run {
-            isTranscribing = true
+        let enhance = enhancementService?.isEnhancementEnabled == true
+        isTranscribing = true
+        currentError = nil
+        defer {
+            isTranscribing = false
+            serviceRegistry.cleanup()
         }
         
         do {
@@ -63,127 +68,42 @@ class AudioTranscriptionService: ObservableObject {
 
             let audioAsset = AVURLAsset(url: url)
             let duration = CMTimeGetSeconds(try await audioAsset.load(.duration))
-            let recordingsDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("com.embervista.EmberType")
-                .appendingPathComponent("Recordings")
-            
-            let fileName = "retranscribed_\(UUID().uuidString).wav"
-            let permanentURL = recordingsDirectory.appendingPathComponent(fileName)
-            
-            do {
-                try FileManager.default.copyItem(at: url, to: permanentURL)
-            } catch {
-                logger.error("❌ Failed to create permanent copy of audio: \(error.localizedDescription)")
-                isTranscribing = false
-                throw error
-            }
-            
-            let permanentURLString = permanentURL.absoluteString
-
-            // Apply prompt detection for trigger words
-            let originalText = text
-            var promptDetectionResult: PromptDetectionService.PromptDetectionResult? = nil
-
-            if let enhancementService = enhancementService, enhancementService.isConfigured {
-                let detectionResult = await promptDetectionService.analyzeText(text, with: enhancementService)
-                promptDetectionResult = detectionResult
-                await promptDetectionService.applyDetectionResult(detectionResult, to: enhancementService)
-            }
-
-            // Apply AI enhancement if enabled
-            if let enhancementService = enhancementService,
-               enhancementService.isEnhancementEnabled,
-               enhancementService.isConfigured {
+            let transcription = Transcription(
+                text: text,
+                duration: duration,
+                transcriptionModelName: model.displayName,
+                transcriptionDuration: transcriptionDuration,
+                powerModeName: powerModeName,
+                powerModeEmoji: powerModeEmoji
+            )
+            if enhance, let service = enhancementService, service.isEnhancementEnabled, service.isConfigured {
+                let result = promptDetectionService.analyzeText(text, with: service)
+                await promptDetectionService.applyDetectionResult(result, to: service)
                 do {
-                    let textForAI = promptDetectionResult?.processedText ?? text
-                    let (enhancedText, enhancementDuration, promptName) = try await enhancementService.enhance(textForAI)
-                    let newTranscription = Transcription(
-                        text: originalText,
-                        duration: duration,
-                        enhancedText: enhancedText,
-                        audioFileURL: permanentURLString,
-                        transcriptionModelName: model.displayName,
-                        aiEnhancementModelName: enhancementService.getAIService()?.currentModel,
-                        promptName: promptName,
-                        transcriptionDuration: transcriptionDuration,
-                        enhancementDuration: enhancementDuration,
-                        aiRequestSystemMessage: enhancementService.lastSystemMessageSent,
-                        aiRequestUserMessage: enhancementService.lastUserMessageSent,
-                        powerModeName: powerModeName,
-                        powerModeEmoji: powerModeEmoji
-                    )
-                    modelContext.insert(newTranscription)
-                    do {
-                        try modelContext.save()
-                        NotificationCenter.default.post(name: .transcriptionCreated, object: newTranscription)
-                    } catch {
-                        logger.error("❌ Failed to save transcription: \(error.localizedDescription)")
-                    }
-
-                    // Restore original prompt settings if AI was temporarily enabled
-                    if let result = promptDetectionResult,
-                       result.shouldEnableAI {
-                        await promptDetectionService.restoreOriginalSettings(result, to: enhancementService)
-                    }
-
-                    await MainActor.run {
-                        isTranscribing = false
-                    }
-
-                    return newTranscription
+                    try await TranscriptionDelivery.enhance(transcription, with: service, registry: serviceRegistry,
+                                                           input: result.processedText)
                 } catch {
-                    let newTranscription = Transcription(
-                        text: originalText,
-                        duration: duration,
-                        audioFileURL: permanentURLString,
-                        transcriptionModelName: model.displayName,
-                        promptName: nil,
-                        transcriptionDuration: transcriptionDuration,
-                        powerModeName: powerModeName,
-                        powerModeEmoji: powerModeEmoji
-                    )
-                    modelContext.insert(newTranscription)
-                    do {
-                        try modelContext.save()
-                        NotificationCenter.default.post(name: .transcriptionCreated, object: newTranscription)
-                    } catch {
-                        logger.error("❌ Failed to save transcription: \(error.localizedDescription)")
-                    }
-                    
-                    await MainActor.run {
-                        isTranscribing = false
-                    }
-                    
-                    return newTranscription
+                    await promptDetectionService.restoreOriginalSettings(result, to: service)
+                    throw error
                 }
-            } else {
-                let newTranscription = Transcription(
-                    text: originalText,
-                    duration: duration,
-                    audioFileURL: permanentURLString,
-                    transcriptionModelName: model.displayName,
-                    promptName: nil,
-                    transcriptionDuration: transcriptionDuration,
-                    powerModeName: powerModeName,
-                    powerModeEmoji: powerModeEmoji
-                )
-                modelContext.insert(newTranscription)
-                do {
-                    try modelContext.save()
-                } catch {
-                    logger.error("❌ Failed to save transcription: \(error.localizedDescription)")
-                }
-                
-                await MainActor.run {
-                    isTranscribing = false
-                }
-                
-                return newTranscription
+                await promptDetectionService.restoreOriginalSettings(result, to: service)
             }
+            try Task.checkCancellation()
+            var delivered = false
+            defer { if !delivered { TranscriptionDelivery.discardCopy(transcription.audioFileURL) } }
+            if !TranscriptionDelivery.immediate {
+                let recordings = TranscriptionDelivery.recordings
+                try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true)
+                let copy = recordings.appendingPathComponent("retranscribed_\(UUID().uuidString).wav")
+                try FileManager.default.copyItem(at: url, to: copy)
+                transcription.audioFileURL = copy.absoluteString
+            }
+            try TranscriptionDelivery.deliver(transcription, in: modelContext, registry: serviceRegistry)
+            delivered = true
+            return transcription
         } catch {
             logger.error("❌ Transcription failed: \(error.localizedDescription)")
             currentError = .transcriptionFailed
-            isTranscribing = false
             throw error
         }
     }

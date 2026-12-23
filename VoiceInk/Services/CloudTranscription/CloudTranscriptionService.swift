@@ -7,7 +7,7 @@ enum CloudTranscriptionError: Error, LocalizedError {
     case missingAPIKey
     case invalidAPIKey
     case audioFileNotFound
-    case apiRequestFailed(statusCode: Int, message: String)
+    case apiRequestFailed(statusCode: Int)
     case networkError(Error)
     case noTranscriptionReturned
     case dataEncodingError
@@ -22,8 +22,18 @@ enum CloudTranscriptionError: Error, LocalizedError {
             return "The provided API key is invalid."
         case .audioFileNotFound:
             return "The audio file to transcribe could not be found."
-        case .apiRequestFailed(let statusCode, let message):
-            return "The API request failed with status code \(statusCode): \(message)"
+        // A provider may echo words, audio metadata or credentials in an
+        // error body. Keep diagnostics useful without persisting that content.
+        case .apiRequestFailed(401), .apiRequestFailed(403):
+            return "The transcription service denied access. Check the API key and model permissions."
+        case .apiRequestFailed(413):
+            return "This audio is too large for the provider. Try a shorter clip or a local model."
+        case .apiRequestFailed(429):
+            return "The provider’s usage limit was reached. Try again later or choose a local model."
+        case .apiRequestFailed(504):
+            return "The transcription service timed out. Try again or choose a local model."
+        case .apiRequestFailed(let statusCode):
+            return "The transcription service returned error \(statusCode). Try again or choose a local model."
         case .networkError(let error):
             return "A network error occurred: \(error.localizedDescription)"
         case .noTranscriptionReturned:

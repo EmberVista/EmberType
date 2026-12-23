@@ -1,22 +1,15 @@
 ---
 name: Feature request
-about: Suggest an idea for this project
+about: Describe a way to improve a Mac dictation workflow
 title: ''
 labels: enhancement
 assignees: ''
-
 ---
 
-## ✨ Feature Request
+## What are you trying to do?
 
-### **Describe the feature you'd like**
-A clear and concise description of the feature you want.
+Describe the task and what gets in the way. Use fictional examples and omit private details.
 
-### **Problem it solves**
-What problem does this feature solve? What use case does it address?
+## What would help?
 
-### **Proposed solution**
-Describe how you think this should work.
-
-### **Additional context**
-Any additional context, screenshots, or examples that help explain the feature request.
+Explain how you would expect the feature to work.

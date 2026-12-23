@@ -6,6 +6,7 @@ struct LocalModelCardView: View {
     let isDownloaded: Bool
     let isCurrent: Bool
     let downloadProgress: [String: Double]
+    let downloadError: String?
     let modelURL: URL?
     let isWarming: Bool
     
@@ -39,7 +40,7 @@ struct LocalModelCardView: View {
     private var headerSection: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(model.displayName)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(Color(.labelColor))
             
             statusBadge
@@ -51,12 +52,11 @@ struct LocalModelCardView: View {
     private var statusBadge: some View {
         Group {
             if isCurrent {
-                Text("Default")
+                Text("In use")
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.accentColor))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Ember.ink)
             } else if isDownloaded {
                 Text("Downloaded")
                     .font(.system(size: 11, weight: .medium))
@@ -71,7 +71,7 @@ struct LocalModelCardView: View {
     private var metadataSection: some View {
         HStack(spacing: 12) {
             // Language
-            Label(model.language, systemImage: "globe")
+            Label(model.isMultilingualModel ? "\(model.supportedLanguages.keys.filter { $0 != "auto" }.count) languages" : "English only", systemImage: "globe")
                 .font(.system(size: 11))
                 .foregroundColor(Color(.secondaryLabelColor))
                 .lineLimit(1)
@@ -82,31 +82,12 @@ struct LocalModelCardView: View {
                 .foregroundColor(Color(.secondaryLabelColor))
                 .lineLimit(1)
             
-            // Speed
-            HStack(spacing: 3) {
-                Text("Speed")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(Color(.secondaryLabelColor))
-                progressDotsWithNumber(value: model.speed * 10)
-            }
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            
-            // Accuracy
-            HStack(spacing: 3) {
-                Text("Accuracy")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(Color(.secondaryLabelColor))
-                progressDotsWithNumber(value: model.accuracy * 10)
-            }
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
         }
         .lineLimit(1)
     }
     
     private var descriptionSection: some View {
-        Text(model.description)
+        Text(ModelGuide.bundled?.models.first { $0.id == model.name }?.note ?? model.description)
             .font(.system(size: 11))
             .foregroundColor(Color(.secondaryLabelColor))
             .lineLimit(2)
@@ -123,14 +104,19 @@ struct LocalModelCardView: View {
                 )
                 .padding(.top, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            } else if !isDownloaded, let downloadError {
+                Label(downloadError, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
-    
+
     private var actionSection: some View {
         HStack(spacing: 8) {
             if isCurrent {
-                Text("Default Model")
+                Text("Current model")
                     .font(.system(size: 12))
                     .foregroundColor(Color(.secondaryLabelColor))
             } else if isDownloaded {
@@ -144,7 +130,7 @@ struct LocalModelCardView: View {
                     }
                 } else {
                     Button(action: setDefaultAction) {
-                        Text("Set as Default")
+                        Text("Use model")
                             .font(.system(size: 12))
                     }
                     .buttonStyle(.bordered)
@@ -152,22 +138,9 @@ struct LocalModelCardView: View {
                 }
             } else {
                 Button(action: downloadAction) {
-                    HStack(spacing: 4) {
-                        Text(isDownloading ? "Downloading..." : "Download")
-                            .font(.system(size: 12, weight: .medium))
-                        Image(systemName: "arrow.down.circle")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule()
-                            .fill(Color(.controlAccentColor))
-                            .shadow(color: Color(.controlAccentColor).opacity(0.2), radius: 2, x: 0, y: 1)
-                    )
+                    Label(isDownloading ? "Downloading…" : (downloadError == nil ? "Download" : "Retry"), systemImage: "arrow.down.circle")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EmberButtonStyle())
                 .disabled(isDownloading)
             }
             
@@ -211,10 +184,10 @@ struct ImportedLocalModelCardView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.displayName)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Color(.labelColor))
                     if isCurrent {
-                        Text("Default")
+                        Text("In use")
                             .font(.system(size: 11, weight: .medium))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -242,12 +215,12 @@ struct ImportedLocalModelCardView: View {
 
             HStack(spacing: 8) {
                 if isCurrent {
-                    Text("Default Model")
+                    Text("Current model")
                         .font(.system(size: 12))
                         .foregroundColor(Color(.secondaryLabelColor))
                 } else if isDownloaded {
                     Button(action: setDefaultAction) {
-                        Text("Set as Default")
+                        Text("Use model")
                             .font(.system(size: 12))
                     }
                     .buttonStyle(.bordered)

@@ -79,7 +79,7 @@ private struct DashboardPromotionCard: View {
                     .foregroundColor(DesignTokens.accent)
 
                 Text(title)
-                    .font(DesignTokens.inter(size: 20, weight: .heavy))
+                    .font(.system(size: 20, weight: .heavy))
                     .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
 

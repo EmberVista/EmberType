@@ -7,15 +7,15 @@ struct AudioInputSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                heroSection
+                heroSection.padding(.horizontal, 28)
                 mainContent
             }
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Ember.page)
     }
     
     private var mainContent: some View {
-        VStack(spacing: 40) {
+        VStack(spacing: 24) {
             inputModeSection
 
             switch audioDeviceManager.inputMode {
@@ -27,21 +27,22 @@ struct AudioInputSettingsView: View {
                 prioritizedDevicesSection
             }
         }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 40)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 24)
     }
     
     private var heroSection: some View {
         CompactHeroSection(
             icon: "waveform",
-            title: "Audio Input",
-            description: "Configure your microphone preferences"
+            title: "Audio input",
+            description: "Follow your Mac’s input, use one microphone, or choose a priority order.",
+            backToSettings: true
         )
     }
     
     private var inputModeSection: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Input Mode")
+            Text("Input mode")
                 .font(.title2)
                 .fontWeight(.semibold)
             
@@ -59,7 +60,7 @@ struct AudioInputSettingsView: View {
     
     private var systemDefaultSection: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Current Device")
+            Text("Current device")
                 .font(.title2)
                 .fontWeight(.semibold)
 
@@ -288,7 +289,7 @@ struct InputModeCard: View {
                 Image(systemName: icon)
                     .font(.system(size: 28))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(isSelected ? .blue : .secondary)
+                    .foregroundStyle(isSelected ? Ember.ink : Ember.secondary)
                 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(mode.rawValue)
@@ -319,7 +320,7 @@ struct DeviceSelectionCard: View {
             HStack {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(isSelected ? .blue : .secondary)
+                    .foregroundStyle(isSelected ? Ember.ink : Ember.secondary)
                     .font(.system(size: 18))
                 
                 Text(name)

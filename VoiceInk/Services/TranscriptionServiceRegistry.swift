@@ -14,7 +14,7 @@ class TranscriptionServiceRegistry {
     )
     private(set) lazy var cloudTranscriptionService = CloudTranscriptionService(modelContext: whisperState.modelContext)
     private(set) lazy var nativeAppleTranscriptionService = NativeAppleTranscriptionService()
-    private(set) lazy var parakeetTranscriptionService = ParakeetTranscriptionService()
+    private(set) lazy var coreMLTranscriptionService = CoreMLTranscriptionService()
 
     init(whisperState: WhisperState, modelsDirectory: URL) {
         self.whisperState = whisperState
@@ -25,8 +25,8 @@ class TranscriptionServiceRegistry {
         switch provider {
         case .local:
             return localTranscriptionService
-        case .parakeet:
-            return parakeetTranscriptionService
+        case .parakeet, .cohere:
+            return coreMLTranscriptionService
         case .nativeApple:
             return nativeAppleTranscriptionService
         default:
@@ -34,37 +34,50 @@ class TranscriptionServiceRegistry {
         }
     }
 
-    func transcribe(audioURL: URL, model: any TranscriptionModel) async throws -> String {
-        try requireActiveLicense()
+    func transcribe(audioURL: URL, model: any TranscriptionModel, presentLicense: Bool = true) async throws -> String {
+        try requireActiveLicense(presentLicense: presentLicense)
         let service = service(for: model.provider)
-        logger.debug("Transcribing with \(model.displayName) using \(String(describing: type(of: service)))")
-        return try await service.transcribe(audioURL: audioURL, model: model)
+        let text = try await service.transcribe(audioURL: audioURL, model: model)
+        try requireActiveLicense(presentLicense: presentLicense)
+        return text
     }
 
-    /// Dictation audio. With spoken punctuation on, Parakeet returns spoken
-    /// punctuation marks as words so SpokenPunctuationProcessor keeps them.
     func transcribeDictation(audioURL: URL, model: any TranscriptionModel) async throws -> String {
-        try requireActiveLicense()
         if SpokenPunctuationProcessor.isEnabled, model.provider == .parakeet {
-            return try await parakeetTranscriptionService.transcribe(audioURL: audioURL, model: model, restoringSpokenPunctuation: true)
+            try requireActiveLicense()
+            let text = try await coreMLTranscriptionService.transcribe(
+                audioURL: audioURL, model: model, restoringSpokenPunctuation: true
+            )
+            try requireActiveLicense()
+            return text
         }
         return try await transcribe(audioURL: audioURL, model: model)
     }
 
-    /// Every transcription path (dictation, Transcribe Audio, re-transcribe, system audio)
-    /// comes through here, so the trial ends for all of them at once.
-    private func requireActiveLicense() throws {
+    /// Gate before capture, before and after inference, and at delivery. Background
+    /// warmups must never steal focus or present a purchase screen.
+    func requireActiveLicense(presentLicense: Bool = true) throws {
         if MinimumVersion.isUpdateRequired {
-            NotificationCenter.default.post(name: .updateRequired, object: nil)
+            if presentLicense { NotificationCenter.default.post(name: .updateRequired, object: nil) }
             throw TranscriptionError.updateRequired
         }
         whisperState.licenseViewModel.refreshLicenseState()
-        if case .trialExpired = whisperState.licenseViewModel.licenseState {
+        guard whisperState.licenseViewModel.canUseApp else {
+            if presentLicense { whisperState.licenseViewModel.requestActivation() }
             throw TranscriptionError.trialExpired
         }
     }
 
+    @discardableResult
+    func mayBegin() -> Bool {
+        do {
+            try requireActiveLicense()
+            return true
+        } catch { return false }
+    }
+
     func cleanup() {
-        parakeetTranscriptionService.cleanup()
+        // Drop the loaded checkpoint. In-flight calls retain their own service.
+        coreMLTranscriptionService = CoreMLTranscriptionService()
     }
 }

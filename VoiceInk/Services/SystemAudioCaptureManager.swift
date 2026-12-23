@@ -5,6 +5,7 @@ import os
 
 enum SystemAudioCaptureState: Equatable {
     case idle
+    case starting
     case recording
     case stopping
     case transcribing
@@ -15,6 +16,8 @@ enum SystemAudioCaptureState: Equatable {
         switch self {
         case .idle:
             return ""
+        case .starting:
+            return "Preparing system audio…"
         case .recording:
             return "Recording system audio..."
         case .stopping:
@@ -45,7 +48,8 @@ class SystemAudioCaptureManager: ObservableObject {
     private let recorder = SystemAudioRecorder()
     private let audioProcessor = AudioProcessor()
     private var currentTask: Task<Void, Error>?
-    private var recordingURL: URL?
+    @Published private(set) var recordingModel: (any TranscriptionModel)?
+    private var enhanceRecording = false
 
     private init() {
         // Bind to recorder's duration updates
@@ -84,17 +88,27 @@ class SystemAudioCaptureManager: ObservableObject {
 
     // MARK: - Capture Control
 
-    func startCapture() async {
-        guard captureState == .idle else { return }
+    func startCapture(whisperState: WhisperState) async {
+        guard captureState == .idle, whisperState.serviceRegistry.mayBegin() else { return }
 
         errorMessage = nil
-        captureState = .recording
+        guard let choice = whisperState.currentTranscriptionModel,
+              whisperState.usableModels.contains(where: { $0.name == choice.name }) else {
+            errorMessage = "Choose a speech model before you start recording."
+            return
+        }
+        currentTranscription = nil
+        recordingModel = choice
+        enhanceRecording = whisperState.enhancementService?.isEnhancementEnabled == true
+        captureState = .starting
 
         do {
             let url = try await recorder.startCapture(app: selectedApp)
-            recordingURL = url
+            guard captureState == .starting else { recorder.cancel(); return }
+            captureState = .recording
             logger.notice("Started capture to: \(url.lastPathComponent)")
         } catch {
+            recordingModel = nil
             logger.error("Failed to start capture: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
             captureState = .idle
@@ -108,12 +122,15 @@ class SystemAudioCaptureManager: ObservableObject {
         currentTask?.cancel()
 
         currentTask = Task {
+            defer { recordingModel = nil }
             do {
                 let audioURL = try await recorder.stopCapture()
+                defer { if TranscriptionDelivery.immediate { TranscriptionDelivery.discardCopy(audioURL.absoluteString) } }
 
+                try whisperState.serviceRegistry.requireActiveLicense()
                 captureState = .transcribing
 
-                guard let currentModel = whisperState.currentTranscriptionModel else {
+                guard let currentModel = recordingModel else {
                     throw TranscriptionError.noModelSelected
                 }
 
@@ -128,6 +145,9 @@ class SystemAudioCaptureManager: ObservableObject {
                 // Save processed samples
                 let processedURL = audioURL.deletingLastPathComponent()
                     .appendingPathComponent("processed_\(UUID().uuidString).wav")
+                try serviceRegistry.requireActiveLicense()
+                var delivered = false
+                defer { if !delivered { TranscriptionDelivery.discardCopy(processedURL.absoluteString) } }
                 try audioProcessor.saveSamplesAsWav(samples: samples, to: processedURL)
 
                 // Transcribe
@@ -150,68 +170,24 @@ class SystemAudioCaptureManager: ObservableObject {
                 let powerModeName = (activePowerModeConfig?.isEnabled == true) ? activePowerModeConfig?.name : nil
                 let powerModeEmoji = (activePowerModeConfig?.isEnabled == true) ? activePowerModeConfig?.emoji : nil
 
-                // Handle enhancement if enabled
-                if let enhancementService = whisperState.enhancementService,
-                   enhancementService.isEnhancementEnabled,
-                   enhancementService.isConfigured {
+                let transcription = Transcription(
+                    text: text,
+                    duration: recordingDuration,
+                    audioFileURL: processedURL.absoluteString,
+                    transcriptionModelName: currentModel.displayName,
+                    transcriptionDuration: transcriptionDuration,
+                    powerModeName: powerModeName,
+                    powerModeEmoji: powerModeEmoji
+                )
+                if enhanceRecording, let service = whisperState.enhancementService, service.isEnhancementEnabled, service.isConfigured {
                     captureState = .enhancing
-                    do {
-                        let (enhancedText, enhancementDuration, promptName) = try await enhancementService.enhance(text)
-                        let transcription = Transcription(
-                            text: text,
-                            duration: recordingDuration,
-                            enhancedText: enhancedText,
-                            audioFileURL: processedURL.absoluteString,
-                            transcriptionModelName: currentModel.displayName,
-                            aiEnhancementModelName: enhancementService.getAIService()?.currentModel,
-                            promptName: promptName,
-                            transcriptionDuration: transcriptionDuration,
-                            enhancementDuration: enhancementDuration,
-                            aiRequestSystemMessage: enhancementService.lastSystemMessageSent,
-                            aiRequestUserMessage: enhancementService.lastUserMessageSent,
-                            powerModeName: powerModeName,
-                            powerModeEmoji: powerModeEmoji
-                        )
-                        modelContext.insert(transcription)
-                        try modelContext.save()
-                        NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
-                        currentTranscription = transcription
-                    } catch {
-                        logger.error("Enhancement failed: \(error.localizedDescription)")
-                        let transcription = Transcription(
-                            text: text,
-                            duration: recordingDuration,
-                            audioFileURL: processedURL.absoluteString,
-                            transcriptionModelName: currentModel.displayName,
-                            promptName: nil,
-                            transcriptionDuration: transcriptionDuration,
-                            powerModeName: powerModeName,
-                            powerModeEmoji: powerModeEmoji
-                        )
-                        modelContext.insert(transcription)
-                        try modelContext.save()
-                        NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
-                        currentTranscription = transcription
-                    }
-                } else {
-                    let transcription = Transcription(
-                        text: text,
-                        duration: recordingDuration,
-                        audioFileURL: processedURL.absoluteString,
-                        transcriptionModelName: currentModel.displayName,
-                        promptName: nil,
-                        transcriptionDuration: transcriptionDuration,
-                        powerModeName: powerModeName,
-                        powerModeEmoji: powerModeEmoji
-                    )
-                    modelContext.insert(transcription)
-                    try modelContext.save()
-                    NotificationCenter.default.post(name: .transcriptionCreated, object: transcription)
-                    currentTranscription = transcription
+                    try await TranscriptionDelivery.enhance(transcription, with: service, registry: serviceRegistry)
                 }
+                try TranscriptionDelivery.deliver(transcription, in: modelContext, registry: serviceRegistry)
+                delivered = true
+                currentTranscription = transcription
 
-                // Clean up original file
-                try? FileManager.default.removeItem(at: audioURL)
+                TranscriptionDelivery.discardCopy(audioURL.absoluteString)
 
                 captureState = .completed
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -233,6 +209,7 @@ class SystemAudioCaptureManager: ObservableObject {
         currentTask?.cancel()
         currentTask = nil
         recorder.cancel()
+        recordingModel = nil
         captureState = .idle
         recordingDuration = 0
     }

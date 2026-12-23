@@ -6,8 +6,8 @@ extension WhisperState {
             switch model.provider {
             case .local:
                 return availableModels.contains { $0.name == model.name }
-            case .parakeet:
-                return isParakeetModelDownloaded(named: model.name)
+            case .parakeet, .cohere:
+                return installedSpeechModels.contains(model.name)
             case .nativeApple:
                 if #available(macOS 26, *) {
                     return true

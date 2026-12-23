@@ -85,7 +85,7 @@ class AudioDeviceManager: ObservableObject {
                 if let device = availableDevices.first(where: { $0.uid == savedUID }) {
                     selectedDeviceID = device.id
                 } else {
-                    logger.warning("🎙️ Saved device UID \(savedUID) is no longer available")
+                    logger.warning("Saved audio device is no longer available")
                     UserDefaults.standard.removeObject(forKey: UserDefaults.Keys.selectedAudioDeviceUID)
                     fallbackToDefaultDevice()
                 }
@@ -109,8 +109,7 @@ class AudioDeviceManager: ObservableObject {
             return
         }
 
-        let newDeviceName = getDeviceName(deviceID: newDeviceID) ?? "Unknown Device"
-        logger.notice("🎙️ Auto-selecting new device: \(newDeviceName)")
+        logger.notice("Auto-selecting an available audio device")
         selectDevice(id: newDeviceID)
     }
 
@@ -119,7 +118,7 @@ class AudioDeviceManager: ObservableObject {
             return device.id
         }
         if let device = availableDevices.first {
-            logger.warning("🎙️ No built-in device found, using: \(device.name)")
+            logger.warning("No built-in device found, using an available input")
             return device.id
         }
         return nil
@@ -193,9 +192,7 @@ class AudioDeviceManager: ObservableObject {
     }
     
     func getDeviceName(deviceID: AudioDeviceID) -> String? {
-        let name: CFString? = getDeviceProperty(deviceID: deviceID,
-                                              selector: kAudioDevicePropertyDeviceNameCFString)
-        return name as String?
+        getDeviceString(deviceID: deviceID, selector: kAudioDevicePropertyDeviceNameCFString)
     }
     
     private func isValidInputDevice(deviceID: AudioDeviceID) -> Bool {
@@ -366,7 +363,7 @@ class AudioDeviceManager: ObservableObject {
         for device in sortedDevices {
             if let availableDevice = availableDevices.first(where: { $0.uid == device.id }) {
                 selectedDeviceID = availableDevice.id
-                logger.notice("🎙️ Selected prioritized device: \(device.name)")
+                logger.notice("Selected a prioritized audio device")
                 notifyDeviceChange()
                 return
             }
@@ -462,9 +459,7 @@ class AudioDeviceManager: ObservableObject {
     }
     
     private func getDeviceUID(deviceID: AudioDeviceID) -> String? {
-        let uid: CFString? = getDeviceProperty(deviceID: deviceID,
-                                             selector: kAudioDevicePropertyDeviceUID)
-        return uid as String?
+        getDeviceString(deviceID: deviceID, selector: kAudioDevicePropertyDeviceUID)
     }
     
     deinit {
@@ -494,32 +489,23 @@ class AudioDeviceManager: ObservableObject {
         )
     }
     
-    private func getDeviceProperty<T>(deviceID: AudioDeviceID,
-                                    selector: AudioObjectPropertySelector,
-                                    scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> T? {
-        guard deviceID != 0 else { return nil }
-        
-        var address = createPropertyAddress(selector: selector, scope: scope)
-        var propertySize = UInt32(MemoryLayout<T>.size)
-        var property: T? = nil
-        
-        let status = AudioObjectGetPropertyData(
-            deviceID,
-            &address,
-            0,
-            nil,
-            &propertySize,
-            &property
-        )
-        
-        if status != noErr {
-            logger.error("Failed to get device property \(selector) for device \(deviceID): \(status)")
+    // Core Audio retains the CFString returned for both of these selectors.
+    // Write the unmanaged reference into an exact-size slot, never a generic Optional.
+    private func getDeviceString(deviceID: AudioDeviceID, selector: AudioObjectPropertySelector) -> String? {
+        guard deviceID != 0,
+              selector == kAudioDevicePropertyDeviceUID || selector == kAudioDevicePropertyDeviceNameCFString
+        else { return nil }
+        var address = createPropertyAddress(selector: selector)
+        var property: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout.size(ofValue: property))
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &property)
+        guard status == noErr, size == MemoryLayout.size(ofValue: property), let property else {
+            logger.error("Audio device property unavailable (status \(status))")
             return nil
         }
-        
-        return property
+        return property.takeRetainedValue() as String
     }
-    
+
     private func notifyDeviceChange() {
         NotificationCenter.default.post(name: NSNotification.Name("AudioDeviceChanged"), object: nil)
     }

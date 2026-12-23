@@ -7,20 +7,23 @@ struct ClipboardManager {
         case accessDenied
     }
 
-    static func setClipboard(_ text: String, transient: Bool = false) -> Bool {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-
-        if let bundleIdentifier = Bundle.main.bundleIdentifier {
-            pasteboard.setString(bundleIdentifier, forType: NSPasteboard.PasteboardType("org.nspasteboard.source"))
+    static func textItem(_ text: String, transient: Bool) -> NSPasteboardItem? {
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string) else { return nil }
+        if let source = Bundle.main.bundleIdentifier {
+            guard item.setString(source, forType: .init("org.nspasteboard.source")) else { return nil }
         }
-
         if transient {
-            pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+            guard item.setData(Data(), forType: .init("org.nspasteboard.TransientType")) else { return nil }
         }
+        return item
+    }
 
-        return true
+    static func setClipboard(_ text: String, transient: Bool = false) -> Bool {
+        guard let item = textItem(text, transient: transient) else { return false }
+        let board = NSPasteboard.general
+        board.clearContents()
+        return board.writeObjects([item])
     }
 
     static func copyToClipboard(_ text: String) -> Bool {

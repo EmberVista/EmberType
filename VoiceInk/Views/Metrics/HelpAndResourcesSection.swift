@@ -4,7 +4,7 @@ struct HelpAndResourcesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Help & Resources")
-                .font(DesignTokens.inter(size: 20, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.primary.opacity(0.8))
 
             VStack(alignment: .leading, spacing: 10) {

@@ -1,0 +1,1769 @@
+{
+  "schema": 1,
+  "languages": {
+    "af": "Afrikaans",
+    "am": "Amharic",
+    "ar": "Arabic",
+    "as": "Assamese",
+    "az": "Azerbaijani",
+    "ba": "Bashkir",
+    "be": "Belarusian",
+    "bg": "Bulgarian",
+    "bn": "Bengali",
+    "bo": "Tibetan",
+    "br": "Breton",
+    "bs": "Bosnian",
+    "ca": "Catalan",
+    "cs": "Czech",
+    "cy": "Welsh",
+    "da": "Danish",
+    "de": "German",
+    "el": "Greek",
+    "en": "English",
+    "es": "Spanish",
+    "et": "Estonian",
+    "eu": "Basque",
+    "fa": "Persian",
+    "fi": "Finnish",
+    "fo": "Faroese",
+    "fr": "French",
+    "gl": "Galician",
+    "gu": "Gujarati",
+    "ha": "Hausa",
+    "haw": "Hawaiian",
+    "he": "Hebrew",
+    "hi": "Hindi",
+    "hr": "Croatian",
+    "ht": "Haitian Creole",
+    "hu": "Hungarian",
+    "hy": "Armenian",
+    "id": "Indonesian",
+    "is": "Icelandic",
+    "it": "Italian",
+    "ja": "Japanese",
+    "jw": "Javanese",
+    "ka": "Georgian",
+    "kk": "Kazakh",
+    "km": "Khmer",
+    "kn": "Kannada",
+    "ko": "Korean",
+    "la": "Latin",
+    "lb": "Luxembourgish",
+    "ln": "Lingala",
+    "lo": "Lao",
+    "lt": "Lithuanian",
+    "lv": "Latvian",
+    "mg": "Malagasy",
+    "mi": "Maori",
+    "mk": "Macedonian",
+    "ml": "Malayalam",
+    "mn": "Mongolian",
+    "mr": "Marathi",
+    "ms": "Malay",
+    "mt": "Maltese",
+    "my": "Myanmar",
+    "ne": "Nepali",
+    "nl": "Dutch",
+    "nn": "Norwegian Nynorsk",
+    "no": "Norwegian",
+    "oc": "Occitan",
+    "pa": "Punjabi",
+    "pl": "Polish",
+    "ps": "Pashto",
+    "pt": "Portuguese",
+    "ro": "Romanian",
+    "ru": "Russian",
+    "sa": "Sanskrit",
+    "sd": "Sindhi",
+    "si": "Sinhala",
+    "sk": "Slovak",
+    "sl": "Slovenian",
+    "sn": "Shona",
+    "so": "Somali",
+    "sq": "Albanian",
+    "sr": "Serbian",
+    "su": "Sundanese",
+    "sv": "Swedish",
+    "sw": "Swahili",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "tg": "Tajik",
+    "th": "Thai",
+    "tk": "Turkmen",
+    "tl": "Tagalog",
+    "tr": "Turkish",
+    "tt": "Tatar",
+    "uk": "Ukrainian",
+    "ur": "Urdu",
+    "uz": "Uzbek",
+    "vi": "Vietnamese",
+    "yi": "Yiddish",
+    "yo": "Yoruba",
+    "yue": "Cantonese",
+    "zh": "Chinese"
+  },
+  "samples": {
+    "en": {
+      "config": "en_us",
+      "clips": 30,
+      "seconds": 283.6,
+      "metric": "WER"
+    },
+    "es": {
+      "config": "es_419",
+      "clips": 30,
+      "seconds": 348.9,
+      "metric": "WER"
+    },
+    "fr": {
+      "config": "fr_fr",
+      "clips": 30,
+      "seconds": 334.1,
+      "metric": "WER"
+    },
+    "de": {
+      "config": "de_de",
+      "clips": 30,
+      "seconds": 450.4,
+      "metric": "WER"
+    },
+    "pt": {
+      "config": "pt_br",
+      "clips": 30,
+      "seconds": 419.3,
+      "metric": "WER"
+    },
+    "it": {
+      "config": "it_it",
+      "clips": 30,
+      "seconds": 415.1,
+      "metric": "WER"
+    },
+    "ja": {
+      "config": "ja_jp",
+      "clips": 30,
+      "seconds": 367.0,
+      "metric": "CER"
+    },
+    "zh": {
+      "config": "cmn_hans_cn",
+      "clips": 30,
+      "seconds": 322.2,
+      "metric": "CER"
+    },
+    "ko": {
+      "config": "ko_kr",
+      "clips": 30,
+      "seconds": 385.7,
+      "metric": "WER"
+    },
+    "ar": {
+      "config": "ar_eg",
+      "clips": 30,
+      "seconds": 327.5,
+      "metric": "WER"
+    },
+    "vi": {
+      "config": "vi_vn",
+      "clips": 30,
+      "seconds": 386.8,
+      "metric": "WER"
+    },
+    "nl": {
+      "config": "nl_nl",
+      "clips": 30,
+      "seconds": 290.4,
+      "metric": "WER"
+    },
+    "el": {
+      "config": "el_gr",
+      "clips": 30,
+      "seconds": 346.1,
+      "metric": "WER"
+    },
+    "pl": {
+      "config": "pl_pl",
+      "clips": 30,
+      "seconds": 274.4,
+      "metric": "WER"
+    },
+    "ru": {
+      "config": "ru_ru",
+      "clips": 30,
+      "seconds": 375.3,
+      "metric": "WER"
+    },
+    "uk": {
+      "config": "uk_ua",
+      "clips": 30,
+      "seconds": 287.5,
+      "metric": "WER"
+    },
+    "hi": {
+      "config": "hi_in",
+      "clips": 30,
+      "seconds": 366.5,
+      "metric": "WER"
+    }
+  },
+  "models": [
+    {
+      "id": "parakeet-tdt-0.6b-v3",
+      "key": "v3",
+      "name": "Parakeet V3",
+      "mb": 485,
+      "note": "Detects 25 European languages automatically, so you can switch languages between recordings.",
+      "languages": [
+        "bg",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "fi",
+        "fr",
+        "hr",
+        "hu",
+        "it",
+        "lt",
+        "lv",
+        "mt",
+        "nl",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "sk",
+        "sl",
+        "sv",
+        "uk"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 95,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 49,
+          "units": 1150
+        },
+        "en": {
+          "edits": 34,
+          "units": 647
+        },
+        "es": {
+          "edits": 22,
+          "units": 760
+        },
+        "fr": {
+          "edits": 71,
+          "units": 817
+        },
+        "de": {
+          "edits": 44,
+          "units": 681
+        },
+        "pt": {
+          "edits": 34,
+          "units": 811
+        },
+        "it": {
+          "edits": 22,
+          "units": 729
+        },
+        "nl": {
+          "edits": 52,
+          "units": 679
+        },
+        "el": {
+          "edits": 284,
+          "units": 775
+        },
+        "pl": {
+          "edits": 44,
+          "units": 498
+        },
+        "ru": {
+          "edits": 49,
+          "units": 612
+        },
+        "uk": {
+          "edits": 32,
+          "units": 510
+        }
+      },
+      "warmMS": 40
+    },
+    {
+      "id": "parakeet-ultra",
+      "key": "ultra",
+      "name": "Parakeet Ultra",
+      "mb": 634,
+      "note": "Detects the same 25 languages as V3. It made fewer mistakes on our harder English clips.",
+      "languages": [
+        "bg",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "fi",
+        "fr",
+        "hr",
+        "hu",
+        "it",
+        "lt",
+        "lv",
+        "mt",
+        "nl",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "sk",
+        "sl",
+        "sv",
+        "uk"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 69,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 50,
+          "units": 1150
+        },
+        "en": {
+          "edits": 35,
+          "units": 647
+        },
+        "es": {
+          "edits": 20,
+          "units": 760
+        },
+        "fr": {
+          "edits": 52,
+          "units": 817
+        },
+        "de": {
+          "edits": 29,
+          "units": 681
+        },
+        "pt": {
+          "edits": 30,
+          "units": 811
+        },
+        "it": {
+          "edits": 14,
+          "units": 729
+        },
+        "nl": {
+          "edits": 39,
+          "units": 679
+        },
+        "el": {
+          "edits": 253,
+          "units": 775
+        },
+        "pl": {
+          "edits": 43,
+          "units": 498
+        },
+        "ru": {
+          "edits": 37,
+          "units": 612
+        },
+        "uk": {
+          "edits": 22,
+          "units": 510
+        }
+      },
+      "warmMS": 41
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v2",
+      "key": "v2",
+      "name": "Parakeet V2",
+      "mb": 466,
+      "note": "A quick choice for English dictation. It skips language detection.",
+      "languages": [
+        "en"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 69,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 38,
+          "units": 1150
+        },
+        "en": {
+          "edits": 26,
+          "units": 647
+        }
+      },
+      "warmMS": 44
+    },
+    {
+      "id": "cohere-transcribe-2.0-nano",
+      "key": "nano",
+      "name": "Cohere Transcribe 2 Nano",
+      "mb": 457,
+      "note": "A compact option for 14 languages. Select the language for short phrases.",
+      "languages": [
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 70,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 40,
+          "units": 1150
+        },
+        "en": {
+          "edits": 31,
+          "units": 647
+        },
+        "es": {
+          "edits": 21,
+          "units": 760
+        },
+        "fr": {
+          "edits": 54,
+          "units": 817
+        },
+        "de": {
+          "edits": 27,
+          "units": 681
+        },
+        "pt": {
+          "edits": 45,
+          "units": 811
+        },
+        "it": {
+          "edits": 17,
+          "units": 729
+        },
+        "ja": {
+          "edits": 77,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 88,
+          "units": 989
+        },
+        "ko": {
+          "edits": 55,
+          "units": 467
+        },
+        "ar": {
+          "edits": 23,
+          "units": 571
+        },
+        "vi": {
+          "edits": 49,
+          "units": 906
+        },
+        "nl": {
+          "edits": 36,
+          "units": 679
+        },
+        "el": {
+          "edits": 61,
+          "units": 775
+        },
+        "pl": {
+          "edits": 34,
+          "units": 498
+        }
+      },
+      "warmMS": 109
+    },
+    {
+      "id": "cohere-transcribe-2.0",
+      "key": "cohere",
+      "name": "Cohere Transcribe 2",
+      "mb": 4300,
+      "note": "The full model uses more memory than Nano. Try it if you often have to correct words.",
+      "languages": [
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 56,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 38,
+          "units": 1150
+        },
+        "en": {
+          "edits": 26,
+          "units": 647
+        },
+        "es": {
+          "edits": 14,
+          "units": 760
+        },
+        "fr": {
+          "edits": 35,
+          "units": 817
+        },
+        "de": {
+          "edits": 26,
+          "units": 681
+        },
+        "pt": {
+          "edits": 22,
+          "units": 811
+        },
+        "it": {
+          "edits": 5,
+          "units": 729
+        },
+        "ja": {
+          "edits": 39,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 61,
+          "units": 989
+        },
+        "ko": {
+          "edits": 50,
+          "units": 467
+        },
+        "ar": {
+          "edits": 15,
+          "units": 571
+        },
+        "vi": {
+          "edits": 32,
+          "units": 906
+        },
+        "nl": {
+          "edits": 26,
+          "units": 679
+        },
+        "el": {
+          "edits": 37,
+          "units": 775
+        },
+        "pl": {
+          "edits": 15,
+          "units": 498
+        }
+      },
+      "warmMS": 602
+    },
+    {
+      "id": "ggml-large-v3-turbo-q5_0",
+      "key": "turbo",
+      "name": "Whisper Large v3 Turbo (Quantized)",
+      "mb": 574,
+      "note": "A smaller download than full Turbo with the same language choices. Set the spoken language for short clips.",
+      "languages": [
+        "af",
+        "am",
+        "ar",
+        "as",
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bn",
+        "bo",
+        "br",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fa",
+        "fi",
+        "fo",
+        "fr",
+        "gl",
+        "gu",
+        "ha",
+        "haw",
+        "he",
+        "hi",
+        "hr",
+        "ht",
+        "hu",
+        "hy",
+        "id",
+        "is",
+        "it",
+        "ja",
+        "jw",
+        "ka",
+        "kk",
+        "km",
+        "kn",
+        "ko",
+        "la",
+        "lb",
+        "ln",
+        "lo",
+        "lt",
+        "lv",
+        "mg",
+        "mi",
+        "mk",
+        "ml",
+        "mn",
+        "mr",
+        "ms",
+        "mt",
+        "my",
+        "ne",
+        "nl",
+        "nn",
+        "no",
+        "oc",
+        "pa",
+        "pl",
+        "ps",
+        "pt",
+        "ro",
+        "ru",
+        "sa",
+        "sd",
+        "si",
+        "sk",
+        "sl",
+        "sn",
+        "so",
+        "sq",
+        "sr",
+        "su",
+        "sv",
+        "sw",
+        "ta",
+        "te",
+        "tg",
+        "th",
+        "tk",
+        "tl",
+        "tr",
+        "tt",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+        "yi",
+        "yo",
+        "yue",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 91,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 52,
+          "units": 1150
+        },
+        "en": {
+          "edits": 45,
+          "units": 647
+        },
+        "es": {
+          "edits": 20,
+          "units": 760
+        },
+        "fr": {
+          "edits": 70,
+          "units": 817
+        },
+        "de": {
+          "edits": 26,
+          "units": 681
+        },
+        "pt": {
+          "edits": 34,
+          "units": 811
+        },
+        "it": {
+          "edits": 16,
+          "units": 729
+        },
+        "ja": {
+          "edits": 84,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 90,
+          "units": 989
+        },
+        "ko": {
+          "edits": 70,
+          "units": 467
+        },
+        "ar": {
+          "edits": 52,
+          "units": 571
+        },
+        "vi": {
+          "edits": 98,
+          "units": 906
+        },
+        "nl": {
+          "edits": 48,
+          "units": 679
+        },
+        "el": {
+          "edits": 95,
+          "units": 775
+        },
+        "pl": {
+          "edits": 33,
+          "units": 498
+        },
+        "ru": {
+          "edits": 36,
+          "units": 612
+        },
+        "uk": {
+          "edits": 34,
+          "units": 510
+        },
+        "hi": {
+          "edits": 278,
+          "units": 802
+        }
+      },
+      "warmMS": 733
+    },
+    {
+      "id": "ggml-base.en",
+      "key": "base_en",
+      "name": "Whisper Base (English)",
+      "mb": 186,
+      "note": "A small English-only option for Macs with limited storage.",
+      "languages": [
+        "en"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 197,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 109,
+          "units": 1150
+        },
+        "en": {
+          "edits": 82,
+          "units": 647
+        }
+      },
+      "warmMS": 90
+    },
+    {
+      "id": "ggml-base",
+      "key": "base",
+      "name": "Whisper Base",
+      "mb": 186,
+      "note": "A smaller multilingual option to try if storage is tight.",
+      "languages": [
+        "af",
+        "am",
+        "ar",
+        "as",
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bn",
+        "bo",
+        "br",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fa",
+        "fi",
+        "fo",
+        "fr",
+        "gl",
+        "gu",
+        "ha",
+        "haw",
+        "he",
+        "hi",
+        "hr",
+        "ht",
+        "hu",
+        "hy",
+        "id",
+        "is",
+        "it",
+        "ja",
+        "jw",
+        "ka",
+        "kk",
+        "km",
+        "kn",
+        "ko",
+        "la",
+        "lb",
+        "ln",
+        "lo",
+        "lt",
+        "lv",
+        "mg",
+        "mi",
+        "mk",
+        "ml",
+        "mn",
+        "mr",
+        "ms",
+        "mt",
+        "my",
+        "ne",
+        "nl",
+        "nn",
+        "no",
+        "oc",
+        "pa",
+        "pl",
+        "ps",
+        "pt",
+        "ro",
+        "ru",
+        "sa",
+        "sd",
+        "si",
+        "sk",
+        "sl",
+        "sn",
+        "so",
+        "sq",
+        "sr",
+        "su",
+        "sv",
+        "sw",
+        "ta",
+        "te",
+        "tg",
+        "th",
+        "tk",
+        "tl",
+        "tr",
+        "tt",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+        "yi",
+        "yo",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 260,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 122,
+          "units": 1150
+        },
+        "en": {
+          "edits": 83,
+          "units": 647
+        },
+        "es": {
+          "edits": 72,
+          "units": 760
+        },
+        "fr": {
+          "edits": 275,
+          "units": 817
+        },
+        "de": {
+          "edits": 121,
+          "units": 681
+        },
+        "pt": {
+          "edits": 122,
+          "units": 811
+        },
+        "it": {
+          "edits": 157,
+          "units": 729
+        },
+        "ja": {
+          "edits": 375,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 336,
+          "units": 989
+        },
+        "ko": {
+          "edits": 163,
+          "units": 467
+        },
+        "ar": {
+          "edits": 273,
+          "units": 571
+        },
+        "vi": {
+          "edits": 430,
+          "units": 906
+        },
+        "nl": {
+          "edits": 306,
+          "units": 679
+        },
+        "el": {
+          "edits": 499,
+          "units": 775
+        },
+        "pl": {
+          "edits": 195,
+          "units": 498
+        },
+        "ru": {
+          "edits": 156,
+          "units": 612
+        },
+        "uk": {
+          "edits": 228,
+          "units": 510
+        },
+        "hi": {
+          "edits": 856,
+          "units": 802
+        }
+      },
+      "warmMS": 94
+    },
+    {
+      "id": "ggml-tiny.en",
+      "key": "tiny_en",
+      "name": "Whisper Tiny (English)",
+      "mb": 93,
+      "note": "A very small English-only download. Check names and short phrases carefully.",
+      "languages": [
+        "en"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 258,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 133,
+          "units": 1150
+        },
+        "en": {
+          "edits": 93,
+          "units": 647
+        }
+      },
+      "warmMS": 63
+    },
+    {
+      "id": "ggml-tiny",
+      "key": "tiny",
+      "name": "Whisper Tiny",
+      "mb": 93,
+      "note": "The smallest multilingual download. Expect more corrections on difficult speech.",
+      "languages": [
+        "af",
+        "am",
+        "ar",
+        "as",
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bn",
+        "bo",
+        "br",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fa",
+        "fi",
+        "fo",
+        "fr",
+        "gl",
+        "gu",
+        "ha",
+        "haw",
+        "he",
+        "hi",
+        "hr",
+        "ht",
+        "hu",
+        "hy",
+        "id",
+        "is",
+        "it",
+        "ja",
+        "jw",
+        "ka",
+        "kk",
+        "km",
+        "kn",
+        "ko",
+        "la",
+        "lb",
+        "ln",
+        "lo",
+        "lt",
+        "lv",
+        "mg",
+        "mi",
+        "mk",
+        "ml",
+        "mn",
+        "mr",
+        "ms",
+        "mt",
+        "my",
+        "ne",
+        "nl",
+        "nn",
+        "no",
+        "oc",
+        "pa",
+        "pl",
+        "ps",
+        "pt",
+        "ro",
+        "ru",
+        "sa",
+        "sd",
+        "si",
+        "sk",
+        "sl",
+        "sn",
+        "so",
+        "sq",
+        "sr",
+        "su",
+        "sv",
+        "sw",
+        "ta",
+        "te",
+        "tg",
+        "th",
+        "tk",
+        "tl",
+        "tr",
+        "tt",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+        "yi",
+        "yo",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 329,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 154,
+          "units": 1150
+        },
+        "en": {
+          "edits": 119,
+          "units": 647
+        },
+        "es": {
+          "edits": 142,
+          "units": 760
+        },
+        "fr": {
+          "edits": 351,
+          "units": 817
+        },
+        "de": {
+          "edits": 200,
+          "units": 681
+        },
+        "pt": {
+          "edits": 188,
+          "units": 811
+        },
+        "it": {
+          "edits": 234,
+          "units": 729
+        },
+        "ja": {
+          "edits": 599,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 416,
+          "units": 989
+        },
+        "ko": {
+          "edits": 222,
+          "units": 467
+        },
+        "ar": {
+          "edits": 380,
+          "units": 571
+        },
+        "vi": {
+          "edits": 614,
+          "units": 906
+        },
+        "nl": {
+          "edits": 404,
+          "units": 679
+        },
+        "el": {
+          "edits": 591,
+          "units": 775
+        },
+        "pl": {
+          "edits": 279,
+          "units": 498
+        },
+        "ru": {
+          "edits": 229,
+          "units": 612
+        },
+        "uk": {
+          "edits": 326,
+          "units": 510
+        },
+        "hi": {
+          "edits": 870,
+          "units": 802
+        }
+      },
+      "warmMS": 64
+    },
+    {
+      "id": "ggml-large-v3-turbo",
+      "key": "turbo_full",
+      "name": "Whisper Large v3 Turbo",
+      "mb": 2798,
+      "note": "A larger version of Turbo. Compare it with the smaller quantized version on the same recording.",
+      "languages": [
+        "af",
+        "am",
+        "ar",
+        "as",
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bn",
+        "bo",
+        "br",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fa",
+        "fi",
+        "fo",
+        "fr",
+        "gl",
+        "gu",
+        "ha",
+        "haw",
+        "he",
+        "hi",
+        "hr",
+        "ht",
+        "hu",
+        "hy",
+        "id",
+        "is",
+        "it",
+        "ja",
+        "jw",
+        "ka",
+        "kk",
+        "km",
+        "kn",
+        "ko",
+        "la",
+        "lb",
+        "ln",
+        "lo",
+        "lt",
+        "lv",
+        "mg",
+        "mi",
+        "mk",
+        "ml",
+        "mn",
+        "mr",
+        "ms",
+        "mt",
+        "my",
+        "ne",
+        "nl",
+        "nn",
+        "no",
+        "oc",
+        "pa",
+        "pl",
+        "ps",
+        "pt",
+        "ro",
+        "ru",
+        "sa",
+        "sd",
+        "si",
+        "sk",
+        "sl",
+        "sn",
+        "so",
+        "sq",
+        "sr",
+        "su",
+        "sv",
+        "sw",
+        "ta",
+        "te",
+        "tg",
+        "th",
+        "tk",
+        "tl",
+        "tr",
+        "tt",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+        "yi",
+        "yo",
+        "yue",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 93,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 50,
+          "units": 1150
+        },
+        "en": {
+          "edits": 42,
+          "units": 647
+        },
+        "es": {
+          "edits": 22,
+          "units": 760
+        },
+        "fr": {
+          "edits": 78,
+          "units": 817
+        },
+        "de": {
+          "edits": 24,
+          "units": 681
+        },
+        "pt": {
+          "edits": 30,
+          "units": 811
+        },
+        "it": {
+          "edits": 16,
+          "units": 729
+        },
+        "ja": {
+          "edits": 82,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 86,
+          "units": 989
+        },
+        "ko": {
+          "edits": 65,
+          "units": 467
+        },
+        "ar": {
+          "edits": 52,
+          "units": 571
+        },
+        "vi": {
+          "edits": 96,
+          "units": 906
+        },
+        "nl": {
+          "edits": 45,
+          "units": 679
+        },
+        "el": {
+          "edits": 94,
+          "units": 775
+        },
+        "pl": {
+          "edits": 31,
+          "units": 498
+        },
+        "ru": {
+          "edits": 36,
+          "units": 612
+        },
+        "uk": {
+          "edits": 33,
+          "units": 510
+        },
+        "hi": {
+          "edits": 282,
+          "units": 802
+        }
+      },
+      "warmMS": 630
+    },
+    {
+      "id": "ggml-large-v3",
+      "key": "large3",
+      "name": "Whisper Large v3",
+      "mb": 4271,
+      "note": "A full-size multilingual model. Allow extra space and time for processing.",
+      "languages": [
+        "af",
+        "am",
+        "ar",
+        "as",
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bn",
+        "bo",
+        "br",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fa",
+        "fi",
+        "fo",
+        "fr",
+        "gl",
+        "gu",
+        "ha",
+        "haw",
+        "he",
+        "hi",
+        "hr",
+        "ht",
+        "hu",
+        "hy",
+        "id",
+        "is",
+        "it",
+        "ja",
+        "jw",
+        "ka",
+        "kk",
+        "km",
+        "kn",
+        "ko",
+        "la",
+        "lb",
+        "ln",
+        "lo",
+        "lt",
+        "lv",
+        "mg",
+        "mi",
+        "mk",
+        "ml",
+        "mn",
+        "mr",
+        "ms",
+        "mt",
+        "my",
+        "ne",
+        "nl",
+        "nn",
+        "no",
+        "oc",
+        "pa",
+        "pl",
+        "ps",
+        "pt",
+        "ro",
+        "ru",
+        "sa",
+        "sd",
+        "si",
+        "sk",
+        "sl",
+        "sn",
+        "so",
+        "sq",
+        "sr",
+        "su",
+        "sv",
+        "sw",
+        "ta",
+        "te",
+        "tg",
+        "th",
+        "tk",
+        "tl",
+        "tr",
+        "tt",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+        "yi",
+        "yo",
+        "yue",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 76,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 47,
+          "units": 1150
+        },
+        "en": {
+          "edits": 43,
+          "units": 647
+        },
+        "es": {
+          "edits": 15,
+          "units": 760
+        },
+        "fr": {
+          "edits": 67,
+          "units": 817
+        },
+        "de": {
+          "edits": 23,
+          "units": 681
+        },
+        "pt": {
+          "edits": 34,
+          "units": 811
+        },
+        "it": {
+          "edits": 16,
+          "units": 729
+        },
+        "ja": {
+          "edits": 74,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 77,
+          "units": 989
+        },
+        "ko": {
+          "edits": 68,
+          "units": 467
+        },
+        "ar": {
+          "edits": 48,
+          "units": 571
+        },
+        "vi": {
+          "edits": 77,
+          "units": 906
+        },
+        "nl": {
+          "edits": 39,
+          "units": 679
+        },
+        "el": {
+          "edits": 93,
+          "units": 775
+        },
+        "pl": {
+          "edits": 28,
+          "units": 498
+        },
+        "ru": {
+          "edits": 36,
+          "units": 612
+        },
+        "uk": {
+          "edits": 30,
+          "units": 510
+        },
+        "hi": {
+          "edits": 231,
+          "units": 802
+        }
+      },
+      "warmMS": 978
+    },
+    {
+      "id": "ggml-large-v2",
+      "key": "large2",
+      "name": "Whisper Large v2",
+      "mb": 4269,
+      "note": "An earlier multilingual model. It supports 99 languages and needs more space than Turbo.",
+      "languages": [
+        "af",
+        "am",
+        "ar",
+        "as",
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bn",
+        "bo",
+        "br",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "et",
+        "eu",
+        "fa",
+        "fi",
+        "fo",
+        "fr",
+        "gl",
+        "gu",
+        "ha",
+        "haw",
+        "he",
+        "hi",
+        "hr",
+        "ht",
+        "hu",
+        "hy",
+        "id",
+        "is",
+        "it",
+        "ja",
+        "jw",
+        "ka",
+        "kk",
+        "km",
+        "kn",
+        "ko",
+        "la",
+        "lb",
+        "ln",
+        "lo",
+        "lt",
+        "lv",
+        "mg",
+        "mi",
+        "mk",
+        "ml",
+        "mn",
+        "mr",
+        "ms",
+        "mt",
+        "my",
+        "ne",
+        "nl",
+        "nn",
+        "no",
+        "oc",
+        "pa",
+        "pl",
+        "ps",
+        "pt",
+        "ro",
+        "ru",
+        "sa",
+        "sd",
+        "si",
+        "sk",
+        "sl",
+        "sn",
+        "so",
+        "sq",
+        "sr",
+        "su",
+        "sv",
+        "sw",
+        "ta",
+        "te",
+        "tg",
+        "th",
+        "tk",
+        "tl",
+        "tr",
+        "tt",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+        "yi",
+        "yo",
+        "zh"
+      ],
+      "tests": {
+        "test-other": {
+          "edits": 100,
+          "units": 1800
+        },
+        "clean": {
+          "edits": 53,
+          "units": 1150
+        },
+        "en": {
+          "edits": 46,
+          "units": 647
+        },
+        "es": {
+          "edits": 21,
+          "units": 760
+        },
+        "fr": {
+          "edits": 70,
+          "units": 817
+        },
+        "de": {
+          "edits": 23,
+          "units": 681
+        },
+        "pt": {
+          "edits": 35,
+          "units": 811
+        },
+        "it": {
+          "edits": 18,
+          "units": 729
+        },
+        "ja": {
+          "edits": 90,
+          "units": 1454
+        },
+        "zh": {
+          "edits": 139,
+          "units": 989
+        },
+        "ko": {
+          "edits": 65,
+          "units": 467
+        },
+        "ar": {
+          "edits": 59,
+          "units": 571
+        },
+        "vi": {
+          "edits": 101,
+          "units": 906
+        },
+        "nl": {
+          "edits": 54,
+          "units": 679
+        },
+        "el": {
+          "edits": 104,
+          "units": 775
+        },
+        "pl": {
+          "edits": 30,
+          "units": 498
+        },
+        "ru": {
+          "edits": 37,
+          "units": 612
+        },
+        "uk": {
+          "edits": 43,
+          "units": 510
+        },
+        "hi": {
+          "edits": 285,
+          "units": 802
+        }
+      },
+      "warmMS": 968
+    }
+  ]
+}

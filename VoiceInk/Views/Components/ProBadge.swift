@@ -4,12 +4,13 @@ struct ProBadge: View {
     var body: some View {
         Text("PRO")
             .font(.system(size: 10, weight: .semibold))
-            .foregroundColor(.white)
-            .padding(.horizontal, 6)
+            .lineLimit(1).fixedSize()
+            .foregroundStyle(Ember.ink)
+            .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(
-                RoundedRectangle(cornerRadius: DesignTokens.cornerRadiusCard)
-                    .fill(DesignTokens.accent)
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Ember.selection)
             )
     }
 }

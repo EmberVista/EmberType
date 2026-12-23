@@ -701,51 +701,16 @@ final class CoreAudioRecorder {
     // MARK: - Device Info Logging
 
     private func logDeviceDetails(deviceID: AudioDeviceID) {
-        // Get device name
-        let deviceName = getDeviceStringProperty(deviceID: deviceID, selector: kAudioDevicePropertyDeviceNameCFString) ?? "Unknown"
-
-        // Get device UID
-        let deviceUID = getDeviceStringProperty(deviceID: deviceID, selector: kAudioDevicePropertyDeviceUID) ?? "Unknown"
-
-        // Get transport type
+        // Buffer and transport information is enough for recorder diagnostics.
+        // Keep the device's name and persistent UID out of the logging path.
         let transportType = getTransportType(deviceID: deviceID)
-
-        // Get manufacturer
-        let manufacturer = getDeviceStringProperty(deviceID: deviceID, selector: kAudioDevicePropertyDeviceManufacturerCFString) ?? "Unknown"
-
-        logger.notice("🎙️ Device info: name=\(deviceName), uid=\(deviceUID)")
-        logger.notice("🎙️ Device details: transport=\(transportType), manufacturer=\(manufacturer)")
+        logger.notice("Audio transport: \(transportType)")
 
         // Get buffer frame size
         if let bufferSize = getBufferFrameSize(deviceID: deviceID) {
             let latencyMs = (Double(bufferSize) / 48000.0) * 1000.0 // Approximate latency assuming 48kHz
             logger.notice("🎙️ Buffer size: \(bufferSize) frames, ~latency: \(String(format: "%.1f", latencyMs))ms")
         }
-    }
-
-    private func getDeviceStringProperty(deviceID: AudioDeviceID, selector: AudioObjectPropertySelector) -> String? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: selector,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-
-        var propertySize = UInt32(MemoryLayout<CFString>.size)
-        var property: CFString?
-
-        let status = AudioObjectGetPropertyData(
-            deviceID,
-            &address,
-            0,
-            nil,
-            &propertySize,
-            &property
-        )
-
-        if status == noErr, let cfString = property {
-            return cfString as String
-        }
-        return nil
     }
 
     private func getTransportType(deviceID: AudioDeviceID) -> String {

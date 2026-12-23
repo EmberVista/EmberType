@@ -13,6 +13,9 @@ extension WhisperState {
 
     // Function to set any transcription model as default
     func setDefaultTranscriptionModel(_ model: any TranscriptionModel) {
+        if currentTranscriptionModel?.name != model.name, currentTranscriptionModel is CoreMLSpeechModel {
+            serviceRegistry.cleanup()
+        }
         self.currentTranscriptionModel = model
         UserDefaults.standard.set(model.name, forKey: "CurrentTranscriptionModel")
         

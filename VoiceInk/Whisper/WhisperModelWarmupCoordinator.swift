@@ -38,11 +38,7 @@ final class WhisperModelWarmupCoordinator: ObservableObject {
     
     private func runWarmup(for model: LocalModel, whisperState: WhisperState) async throws {
         guard let sampleURL = warmupSampleURL() else { return }
-        let service = LocalTranscriptionService(
-            modelsDirectory: whisperState.modelsDirectory,
-            whisperState: whisperState
-        )
-        _ = try await service.transcribe(audioURL: sampleURL, model: model)
+        _ = try await whisperState.serviceRegistry.transcribe(audioURL: sampleURL, model: model, presentLicense: false)
     }
     
     private func warmupSampleURL() -> URL? {

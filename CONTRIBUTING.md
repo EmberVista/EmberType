@@ -1,57 +1,13 @@
 # Contributing to EmberType
 
-Thank you for your interest in contributing to EmberType!
+For setup and activation, start with the [Mac guide](https://embertype.com/docs/). For purchases or private reports, email [contact@embertype.com](mailto:contact@embertype.com). Keep license keys private even when contacting support.
 
-## How to Contribute
+## Reporting an issue
 
-### Reporting Bugs
+Check [existing issues](https://github.com/EmberVista/EmberType/issues) before opening a new one. Include the EmberType version and build, macOS version, Mac chip and the steps to reproduce the problem. If speech recognition is involved, name the model and language. Use an invented example.
 
-1. Check if the issue has already been reported in [GitHub Issues](https://github.com/EmberVista/EmberType/issues)
-2. If not, create a new issue with:
-   - Clear description of the bug
-   - Steps to reproduce
-   - Expected vs actual behavior
-   - macOS version and Mac model
-   - EmberType version
+Public reports and screenshots can be read by anyone. Remove personal transcripts, audio, account details, receipts, device identifiers, local paths and credentials.
 
-### Suggesting Features
+## Proposing a change
 
-1. Open an issue with the "feature request" label
-2. Describe the feature and its benefits
-3. Explain your use case
-
-### Pull Requests
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Make your changes
-4. Test thoroughly
-5. Commit with clear messages (`git commit -m 'Add feature X'`)
-6. Push to your fork (`git push origin feature/my-feature`)
-7. Open a Pull Request
-
-### Development Setup
-
-1. macOS 14.0 or later
-2. Xcode (latest version)
-3. Apple Silicon Mac
-
-See [BUILDING.md](BUILDING.md) for detailed build instructions.
-
-## Code Style
-
-- Follow Swift style guidelines
-- Use meaningful variable and function names
-- Keep functions focused and concise
-- Add comments for complex logic
-
-## Code of Conduct
-
-Be respectful and constructive. We're all here to make EmberType better.
-
-## Questions?
-
-- Open an issue
-- Email: contact@embertype.com
-
-Thank you for contributing!
+Read the [build notes](BUILDING.md) and [test guide](DevHarness/README.md). Keep the change focused and describe how you verified it. If a change affects the interface, include a screenshot using fictional data. Review the [code of conduct](CODE_OF_CONDUCT.md).

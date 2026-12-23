@@ -1,10 +1,7 @@
 # EmberType Build System
 # Note: Project files retain legacy names for build compatibility
 
-DEPS_DIR := $(HOME)/EmberType-Dependencies
-WHISPER_CPP_DIR := $(DEPS_DIR)/whisper.cpp
-FRAMEWORK_PATH := $(WHISPER_CPP_DIR)/build-apple/whisper.xcframework
-
+DEPS_DIR := .build/whisper-1.9.6
 .PHONY: all clean whisper setup build check healthcheck help dev run
 
 # Default target
@@ -19,28 +16,17 @@ check:
 	@command -v git >/dev/null 2>&1 || { echo "git is not installed"; exit 1; }
 	@command -v xcodebuild >/dev/null 2>&1 || { echo "xcodebuild is not installed (need Xcode)"; exit 1; }
 	@command -v swift >/dev/null 2>&1 || { echo "swift is not installed"; exit 1; }
+	@command -v cmake >/dev/null 2>&1 || { echo "Install CMake first"; exit 1; }
 	@echo "Prerequisites OK"
 
 healthcheck: check
 
 # Build process
 whisper:
-	@mkdir -p $(DEPS_DIR)
-	@if [ ! -d "$(FRAMEWORK_PATH)" ]; then \
-		echo "Building whisper.xcframework in $(DEPS_DIR)..."; \
-		if [ ! -d "$(WHISPER_CPP_DIR)" ]; then \
-			git clone https://github.com/ggerganov/whisper.cpp.git $(WHISPER_CPP_DIR); \
-		else \
-			(cd $(WHISPER_CPP_DIR) && git pull); \
-		fi; \
-		cd $(WHISPER_CPP_DIR) && ./build-xcframework.sh; \
-	else \
-		echo "whisper.xcframework already built in $(DEPS_DIR), skipping build"; \
-	fi
+	@./scripts/build-whisper.sh
 
 setup: whisper
-	@echo "Whisper framework is ready at $(FRAMEWORK_PATH)"
-	@echo "Please ensure your Xcode project references the framework from this location."
+	@echo "Whisper framework is ready at $(DEPS_DIR)/whisper.xcframework"
 
 build: setup
 	xcodebuild -project VoiceInk.xcodeproj -scheme EmberType -configuration Debug CODE_SIGN_IDENTITY="" build

@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+secret
+*.db*
+*.pem
+*.key

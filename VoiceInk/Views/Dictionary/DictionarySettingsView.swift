@@ -13,9 +13,9 @@ struct DictionarySettingsView: View {
         var description: String {
             switch self {
             case .spellings:
-                return "Add words to help EmberType recognize them properly"
+                return "Send names and terms to text enhancement."
             case .replacements:
-                return "Automatically replace specific words/phrases with custom formatted text "
+                return "Replace phrases as you dictate. Works offline."
             }
         }
         
@@ -31,78 +31,30 @@ struct DictionarySettingsView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                heroSection
-                mainContent
-            }
-        }
-        .frame(minWidth: 600, minHeight: 500)
-        .background(Color(NSColor.controlBackgroundColor))
-    }
-    
-    private var heroSection: some View {
-        CompactHeroSection(
-            icon: "brain.filled.head.profile",
-            title: "Dictionary Settings",
-            description: "Enhance EmberType's transcription accuracy by teaching it your vocabulary",
-            maxDescriptionWidth: 500
-        )
-    }
-    
-    private var mainContent: some View {
-        VStack(spacing: 40) {
-            sectionSelector
-            
-            selectedSectionContent
-        }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 40)
-    }
-    
-    private var sectionSelector: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack {
-                Text("Select Section")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Spacer()
-
-                HStack(spacing: 12) {
-                    Button(action: {
+            VStack(alignment: .leading, spacing: 20) {
+                EmberHeading("Dictionary") {
+                    Button {
                         DictionaryImportExportService.shared.importDictionary(into: modelContext)
-                    }) {
-                        Image(systemName: "square.and.arrow.down")
-                            .font(.system(size: 18))
-                            .foregroundColor(.blue)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Import vocabulary and word replacements")
-
-                    Button(action: {
+                    } label: { Label("Import", systemImage: "square.and.arrow.down") }
+                    .buttonStyle(EmberButtonStyle(kind: .quiet))
+                    Button {
                         DictionaryImportExportService.shared.exportDictionary(from: modelContext)
-                    }) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 18))
-                            .foregroundColor(.blue)
+                    } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                    .buttonStyle(EmberButtonStyle(kind: .quiet))
+                }
+                .padding(.bottom, -12)
+                HStack(spacing: 12) {
+                    ForEach(DictionarySection.allCases, id: \.self) { section in
+                        SectionCard(section: section, isSelected: selectedSection == section,
+                                    action: { selectedSection = section })
                     }
-                    .buttonStyle(.plain)
-                    .help("Export vocabulary and word replacements")
                 }
-            }
-
-            HStack(spacing: 20) {
-                ForEach(DictionarySection.allCases, id: \.self) { section in
-                    SectionCard(
-                        section: section,
-                        isSelected: selectedSection == section,
-                        action: { selectedSection = section }
-                    )
-                }
-            }
+                selectedSectionContent
+            }.padding(.horizontal, 28).padding(.bottom, 25)
         }
+        .background(Ember.page)
     }
-    
+
     private var selectedSectionContent: some View {
         VStack(alignment: .leading, spacing: 20) {
             switch selectedSection {
@@ -126,9 +78,9 @@ struct SectionCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: section.icon)
-                    .font(.system(size: 28))
+                    .font(.system(size: 19))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(isSelected ? .blue : .secondary)
+                    .foregroundStyle(isSelected ? Ember.ink : Ember.secondary)
                 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(section.rawValue)

@@ -529,13 +529,14 @@ class AIService: ObservableObject {
         NotificationCenter.default.post(name: .aiProviderKeyChanged, object: nil)
     }
     
-    func checkOllamaConnection(completion: @escaping (Bool) -> Void) {
-        Task { [weak self] in
-            guard let self = self else { return }
-            await self.ollamaService.checkConnection()
-            DispatchQueue.main.async {
-                completion(self.ollamaService.isConnected)
-            }
+    @MainActor
+    func checkOllamaConnection(completion: @escaping @MainActor (Bool) -> Void) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let checkedURL = ollamaService.baseURL
+            await ollamaService.checkConnection()
+            guard ollamaService.baseURL == checkedURL else { return }
+            completion(ollamaService.isConnected)
         }
     }
     

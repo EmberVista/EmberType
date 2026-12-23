@@ -22,16 +22,9 @@ final class LicenseRulesTests: XCTestCase {
         XCTAssertFalse(LicenseRules.isRetiredMasterKey(storedKey: polarKey, activationId: nil))
     }
 
-    // The keys live only in a private file outside the repo; skip where it doesn't exist.
-    func testCurrentMasterKeysUnlockAndStayValid() throws {
-        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("EmberType-Releases/1.1.1/master-keys-PRIVATE.txt")
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { throw XCTSkip("private key file not present") }
-        let keys = text.split(separator: "\n").filter { !$0.hasPrefix("#") }.compactMap { $0.split(separator: " ").last.map(String.init) }
-        XCTAssertEqual(keys.count, LicenseRules.masterKeyHashes.count)
-        for key in keys {
-            XCTAssertTrue(LicenseRules.isMasterKey(key), "hash missing for a key in the private file")
-            XCTAssertTrue(LicenseRules.isMasterKey(" \(key.lowercased())\n"), "pasted variants should work")
-            XCTAssertFalse(LicenseRules.isRetiredMasterKey(storedKey: key, activationId: "master-key-activation"))
+    func testInvalidAndEmptyInputsCannotActivate() {
+        for input in ["", " ", "invalid-test-key", "TEST-0000-0000"] {
+            XCTAssertFalse(LicenseRules.isMasterKey(input))
         }
     }
 

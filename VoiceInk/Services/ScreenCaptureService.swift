@@ -154,10 +154,6 @@ class ScreenCaptureService: ObservableObject {
                 contextText += "Window Content:\nNo text detected via OCR"
             }
             
-            await MainActor.run {
-                self.lastCapturedText = contextText
-            }
-            
             return contextText
         }
 

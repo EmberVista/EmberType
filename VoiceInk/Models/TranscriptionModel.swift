@@ -1,9 +1,11 @@
 import Foundation
+import LocalSpeech
 
 // Enum to differentiate between model providers
 enum ModelProvider: String, Codable, Hashable, CaseIterable {
     case local = "Local"
     case parakeet = "Parakeet"
+    case cohere = "Cohere"
     case groq = "Groq"
     case elevenLabs = "ElevenLabs"
     case deepgram = "Deepgram"
@@ -49,21 +51,20 @@ struct NativeAppleModel: TranscriptionModel {
     let supportedLanguages: [String: String]
 }
 
-// A new struct for Parakeet models
-struct ParakeetModel: TranscriptionModel {
+struct CoreMLSpeechModel: TranscriptionModel {
     let id = UUID()
-    let name: String
-    let displayName: String
-    let description: String
-    let provider: ModelProvider = .parakeet
+    let checkpoint: SpeechModel
     let size: String
-    let speed: Double
-    let accuracy: Double
-    let ramUsage: Double
-    var isMultilingualModel: Bool {
-        supportedLanguages.count > 1
+    let description: String
+
+    var name: String { checkpoint.rawValue }
+    var displayName: String { checkpoint.displayName }
+    var provider: ModelProvider { checkpoint.isCohere ? .cohere : .parakeet }
+    var isMultilingualModel: Bool { checkpoint.languages.count > 1 }
+    var supportedLanguages: [String: String] {
+        let codes = checkpoint.languages
+        return PredefinedModels.allLanguages.filter { codes.contains($0.key) || (checkpoint.isCohere && $0.key == "auto") }
     }
-    let supportedLanguages: [String: String]
 }
 
 // A new struct for cloud models
@@ -166,9 +167,7 @@ struct LocalModel: TranscriptionModel {
     let ramUsage: Double
     let provider: ModelProvider = .local
 
-    var downloadURL: String {
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(filename)"
-    }
+    var usesWhisperEncoder: Bool { !name.contains("q5") && !name.contains("q8") }
 
     var filename: String {
         "\(name).bin"

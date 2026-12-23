@@ -188,16 +188,7 @@ class SystemInfoService {
     }
 
     private func getLicenseStatus() -> String {
-        let licenseManager = LicenseManager.shared
-
-        // Check for existing license key and activation
-        if licenseManager.licenseKey != nil {
-            if licenseManager.activationId != nil || !UserDefaults.standard.bool(forKey: "EmberTypeLicenseRequiresActivation") {
-                return "Licensed (Pro)"
-            }
-        }
-
-        return "Not Licensed"
+        LicenseManager.shared.hasVerifiedPurchase() ? "Licensed (Pro)" : "No verified purchase"
     }
 
     private func getCurrentLanguage() -> String {

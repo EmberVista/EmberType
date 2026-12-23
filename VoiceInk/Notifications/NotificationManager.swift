@@ -1,7 +1,8 @@
 import SwiftUI
 import AppKit
 
-class NotificationManager {
+@MainActor
+final class NotificationManager {
     static let shared = NotificationManager()
 
     private var notificationWindow: NSPanel?
@@ -73,14 +74,18 @@ class NotificationManager {
         dismissTimer = Timer.scheduledTimer(
             withTimeInterval: duration,
             repeats: false
-        ) { [weak self] _ in
-            self?.dismissNotification()
+        ) { [weak self] timer in
+            // Created on the main run loop. Ignore an obsolete dismissal.
+            MainActor.assumeIsolated {
+                guard self?.dismissTimer === timer else { return }
+                self?.dismissNotification()
+            }
         }
     }
 
     @MainActor
     private func positionWindow(_ window: NSWindow) {
-        let activeScreen = NSApp.keyWindow?.screen ?? NSScreen.main ?? NSScreen.screens[0]
+        guard let activeScreen = NSApp.keyWindow?.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let screenRect = activeScreen.visibleFrame
         let notificationRect = window.frame
         

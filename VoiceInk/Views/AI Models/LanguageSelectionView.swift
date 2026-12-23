@@ -37,7 +37,7 @@ struct LanguageSelectionView: View {
         guard let provider = whisperState.currentTranscriptionModel?.provider else {
             return false
         }
-        return provider == .parakeet || provider == .gemini
+        return (provider == .parakeet && isMultilingualModel()) || provider == .gemini
     }
 
     // Function to get current model's supported languages
@@ -48,9 +48,17 @@ struct LanguageSelectionView: View {
         return currentModel.supportedLanguages
     }
 
+    // Reflect the decoder fallback without erasing a preference that applies to other models.
+    private var effectiveLanguage: String {
+        if let model = whisperState.currentTranscriptionModel,
+           model.provider == .cohere || model.provider == .local,
+           getCurrentModelLanguages()[selectedLanguage] == nil { return model.isMultilingualModel ? "auto" : "en" }
+        return selectedLanguage
+    }
+
     // Get the display name of the current language
     private func currentLanguageDisplayName() -> String {
-        return getCurrentModelLanguages()[selectedLanguage] ?? "Unknown"
+        return getCurrentModelLanguages()[effectiveLanguage] ?? "Unknown"
     }
 
     var body: some View {
@@ -93,7 +101,7 @@ struct LanguageSelectionView: View {
                     .disabled(true)
                 } else if isMultilingualModel() {
                     VStack(alignment: .leading, spacing: 8) {
-                        Picker("Select Language", selection: $selectedLanguage) {
+                        Picker("Select Language", selection: Binding(get: { effectiveLanguage }, set: updateLanguage)) {
                             ForEach(
                                 currentModel.supportedLanguages.sorted(by: {
                                     if $0.key == "auto" { return true }
@@ -105,16 +113,13 @@ struct LanguageSelectionView: View {
                             }
                         }
                         .pickerStyle(MenuPickerStyle())
-                        .onChange(of: selectedLanguage) { oldValue, newValue in
-                            updateLanguage(newValue)
-                        }
 
                         Text("Current model: \(currentModel.displayName)")
                             .font(.caption)
                             .foregroundColor(.secondary)
 
                         Text(
-                            "This model supports multiple languages. Select a specific language or auto-detect(if available)"
+                            "For short phrases, select the language you speak. Choose Auto-detect to switch languages."
                         )
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -138,7 +143,7 @@ struct LanguageSelectionView: View {
                     }
                     .onAppear {
                         // Ensure English is set when viewing English-only model
-                        updateLanguage("en")
+                        if whisperState.currentTranscriptionModel?.provider != .parakeet { updateLanguage("en") }
                     }
                 }
             } else {
@@ -178,7 +183,7 @@ struct LanguageSelectionView: View {
                         } label: {
                             HStack {
                                 Text(value)
-                                if selectedLanguage == key {
+                                if effectiveLanguage == key {
                                     Image(systemName: "checkmark")
                                 }
                             }

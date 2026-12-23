@@ -25,6 +25,7 @@ struct ModelCardRowView: View {
                         isDownloaded: isDownloaded,
                         isCurrent: isCurrent,
                         downloadProgress: downloadProgress,
+                        downloadError: whisperState.speechModelErrors[localModel.name],
                         modelURL: modelURL,
                         isWarming: isWarming,
                         deleteAction: deleteAction,
@@ -41,12 +42,9 @@ struct ModelCardRowView: View {
                         setDefaultAction: setDefaultAction
                     )
                 }
-                    case .parakeet:
-            if let parakeetModel = model as? ParakeetModel {
-                ParakeetModelCardRowView(
-                    model: parakeetModel,
-                        whisperState: whisperState
-                    )
+            case .parakeet, .cohere:
+                if let speechModel = model as? CoreMLSpeechModel {
+                    CoreMLModelCardRowView(model: speechModel, whisperState: whisperState, deleteAction: deleteAction)
                 }
             case .nativeApple:
                 if let nativeAppleModel = model as? NativeAppleModel {

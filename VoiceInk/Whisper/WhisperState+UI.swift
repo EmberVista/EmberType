@@ -33,6 +33,10 @@ extension WhisperState {
     // MARK: - Mini Recorder Management
     
     func toggleMiniRecorder(powerModeId: UUID? = nil) async {
+        if let practice {
+            await practice.toggle(whisper: self)
+            return
+        }
         if isMiniRecorderVisible {
             if recordingState == .recording {
                 await toggleRecord(powerModeId: powerModeId)
@@ -40,6 +44,12 @@ extension WhisperState {
                 await cancelRecording()
             }
         } else {
+            guard serviceRegistry.mayBegin() else { return }
+            guard currentTranscriptionModel != nil else {
+                _ = WindowManager.shared.showMainWindow()
+                NotificationCenter.default.post(name: .navigateToDestination, object: nil, userInfo: ["destination": "AI Models"])
+                return
+            }
             SoundManager.shared.playStartSound()
 
             await MainActor.run {
@@ -60,7 +70,10 @@ extension WhisperState {
         }
         
         if wasRecording {
-            await recorder.stopRecording()
+            recorder.stopRecording()
+            if TranscriptionDelivery.immediate {
+                TranscriptionDelivery.discardCopy(recordedFile?.absoluteString)
+            }
         }
         
         hideRecorderPanel()
@@ -114,7 +127,6 @@ extension WhisperState {
     func setupNotifications() {
         NotificationCenter.default.addObserver(self, selector: #selector(handleToggleMiniRecorder), name: .toggleMiniRecorder, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleDismissMiniRecorder), name: .dismissMiniRecorder, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(handleLicenseStatusChanged), name: .licenseStatusChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handlePromptChange), name: .promptDidChange, object: nil)
     }
     
@@ -128,10 +140,6 @@ extension WhisperState {
         Task {
             await dismissMiniRecorder()
         }
-    }
-    
-    @objc func handleLicenseStatusChanged() {
-        self.licenseViewModel = LicenseViewModel()
     }
     
     @objc func handlePromptChange() {

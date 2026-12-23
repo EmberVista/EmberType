@@ -271,7 +271,9 @@ class HotkeyManager: ObservableObject {
         }
         middleClickMonitors = []
         middleClickTask?.cancel()
-        
+        fnDebounceTask?.cancel()
+        pendingFnKeyState = nil
+        pendingFnEventTime = nil
         resetKeyStates()
     }
     
@@ -314,7 +316,7 @@ class HotkeyManager: ObservableObject {
             fnDebounceTask?.cancel()
             fnDebounceTask = Task { [pendingState = isKeyPressed, pendingTime = eventTime] in
                 try? await Task.sleep(nanoseconds: 75_000_000) // 75ms
-                if pendingFnKeyState == pendingState {
+                if !Task.isCancelled, pendingFnKeyState == pendingState {
                     await self.processKeyPress(isKeyPressed: pendingState, eventTime: pendingTime)
                 }
             }
@@ -420,9 +422,7 @@ class HotkeyManager: ObservableObject {
         }
     }
     
-    deinit {
-        Task { @MainActor in
-            removeAllMonitoring()
-        }
+    isolated deinit {
+        removeAllMonitoring()
     }
 }

@@ -4,7 +4,6 @@ import Sparkle
 import AppKit
 import OSLog
 import AppIntents
-import FluidAudio
 
 @main
 struct EmberTypeApp: App {
@@ -19,7 +18,7 @@ struct EmberTypeApp: App {
     @StateObject private var aiService = AIService()
     @StateObject private var enhancementService: AIEnhancementService
     @StateObject private var activeWindowService = ActiveWindowService.shared
-    @StateObject private var licenseViewModel = LicenseViewModel()
+    @StateObject private var licenseViewModel: LicenseViewModel
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage("enableAnnouncements") private var enableAnnouncements = true
     @State private var showMenuBarIcon = true
@@ -92,6 +91,7 @@ struct EmberTypeApp: App {
         _enhancementService = StateObject(wrappedValue: enhancementService)
 
         let licenseViewModel = LicenseViewModel()
+        licenseViewModel.bringWindowForward = { _ = WindowManager.shared.showMainWindow() }
         _licenseViewModel = StateObject(wrappedValue: licenseViewModel)
 
         let whisperState = WhisperState(modelContext: container.mainContext, enhancementService: enhancementService, licenseViewModel: licenseViewModel)
@@ -113,13 +113,25 @@ struct EmberTypeApp: App {
         let prewarmService = ModelPrewarmService(whisperState: whisperState, modelContext: container.mainContext)
         _prewarmService = StateObject(wrappedValue: prewarmService)
 
+        appDelegate.licenseViewModel = licenseViewModel
         appDelegate.menuBarManager = menuBarManager
+
+        // Menu-bar dictation and the detached reader outlive the main window.
+        // Retention follows the app lifecycle, including a closed Home window.
+        if !initializationFailed {
+            transcriptionAutoCleanupService.startMonitoring(modelContext: container.mainContext)
+            audioCleanupManager.startAutomaticCleanup(modelContext: container.mainContext)
+        }
 
         // Ensure no lingering recording state from previous runs
         Task {
             await whisperState.resetOnLaunch()
-            await licenseViewModel.revalidateIfDue()
-            await MinimumVersion.refreshIfDue()
+            // Run periodic maintenance independently of recording activity.
+            while !Task.isCancelled {
+                await licenseViewModel.revalidateIfDue()
+                await MinimumVersion.refreshIfDue()
+                do { try await Task.sleep(for: .seconds(3600)) } catch { return }
+            }
         }
 
         AppShortcuts.updateAppShortcutParameters()
@@ -228,14 +240,6 @@ struct EmberTypeApp: App {
                             AnnouncementsService.shared.start()
                         }
                         
-                        // Start the transcription auto-cleanup service (handles immediate and scheduled transcript deletion)
-                        transcriptionAutoCleanupService.startMonitoring(modelContext: container.mainContext)
-                        
-                        // Start the automatic audio cleanup process only if transcript cleanup is not enabled
-                        if !UserDefaults.standard.bool(forKey: "IsTranscriptionCleanupEnabled") {
-                            audioCleanupManager.startAutomaticCleanup(modelContext: container.mainContext)
-                        }
-                        
                         // Process any pending open-file request now that the main ContentView is ready.
                         if let pendingURL = appDelegate.pendingOpenFileURL {
                             NotificationCenter.default.post(name: .navigateToDestination, object: nil, userInfo: ["destination": "Transcribe Audio"])
@@ -251,12 +255,6 @@ struct EmberTypeApp: App {
                     .onDisappear {
                         AnnouncementsService.shared.stop()
                         whisperState.unloadModel()
-                        
-                        // Stop the transcription auto-cleanup service
-                        transcriptionAutoCleanupService.stopMonitoring()
-                        
-                        // Stop the automatic audio cleanup process
-                        audioCleanupManager.stopAutomaticCleanup()
                     }
             } else {
                 OnboardingView(hasCompletedOnboarding: $hasCompletedOnboarding)
@@ -265,7 +263,7 @@ struct EmberTypeApp: App {
                     .environmentObject(aiService)
                     .environmentObject(enhancementService)
                     .environmentObject(licenseViewModel)
-                    .frame(minWidth: 880, minHeight: 780)
+                    .frame(minWidth: 820, minHeight: 610)
                     .background(WindowAccessor { window in
                         if window.identifier == nil || window.identifier != NSUserInterfaceItemIdentifier("com.embervista.embertype.onboardingWindow") {
                             WindowManager.shared.configureOnboardingPanel(window)
@@ -274,13 +272,14 @@ struct EmberTypeApp: App {
             }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 950, height: 730)
+        .defaultSize(width: 982, height: 738)
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .newItem) { }
 
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesView(updaterViewModel: updaterViewModel)
+                Button("Software Licenses…") { SoftwareLicenses.show() }
             }
         }
         

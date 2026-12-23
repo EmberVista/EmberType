@@ -7,14 +7,21 @@ import Foundation
 /// (https://polar.sh/docs/features/checkout/links.md, "Query parameters").
 /// No `plan` parameter, so it opens the individual license.
 enum PurchaseLink {
+    static let portal = URL(string: "https://polar.sh/embervista/portal")!
     static let checkoutURL = "https://embertype.com/buy/"
 
     enum Source: String, CaseIterable {
         case trialReminder = "app-trial-reminder"      // reminder shown in the last days of the trial
-        case trialExpired = "app-trial-expired"        // opened automatically when an expired trial tries to dictate
+        case trialExpired = "app-trial-expired"        // explicit upgrade after an expired trial
         case dashboardTrial = "app-dashboard-trial"    // Dashboard banner during the trial
         case dashboardExpired = "app-dashboard-expired" // Dashboard banner after the trial ends
         case licenseView = "app-license-view"          // EmberType Pro page
+    }
+
+    /// The return link opens the key field only. Do not accept credentials,
+    /// purchase state, remote file paths or entitlement values from a URL.
+    static func opensActivation(_ url: URL) -> Bool {
+        ["embertype://activate", "embertype://activate/"].contains(url.absoluteString.lowercased())
     }
 
     static func url(source: Source) -> URL {

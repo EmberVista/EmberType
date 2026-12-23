@@ -12,17 +12,17 @@ struct SystemAudioCaptureView: View {
 
     var body: some View {
         ZStack {
-            Color(NSColor.controlBackgroundColor)
+            Ember.page
                 .ignoresSafeArea()
 
             ScrollView {
                 VStack(spacing: 24) {
-                    // Header
                     CompactHeroSection(
                         icon: "speaker.wave.2.fill",
-                        title: "Capture System Audio",
-                        description: "Record and transcribe audio from any app on your Mac"
+                        title: "System audio",
+                        description: "Capture what plays on this Mac. Choose one app or all system audio."
                     )
+                    RecordingModelBar(activeModel: captureManager.recordingModel).disabled(captureManager.captureState != .idle)
 
                     if !captureManager.hasPermission {
                         permissionRequestView
@@ -30,17 +30,15 @@ struct SystemAudioCaptureView: View {
                         captureControlsView
                     }
 
-                    Divider()
-                        .padding(.vertical)
-
                     // Show current transcription result
                     if let transcription = captureManager.currentTranscription {
-                        TranscriptionResultView(transcription: transcription)
+                        TranscriptionResultView(transcription: transcription).frame(minHeight: 255).emberPanel()
                     }
                 }
-                .padding(24)
+                .padding(.horizontal, 28).padding(.bottom, 25)
             }
         }
+        .onDisappear { captureManager.currentTranscription = nil }
         .alert("Error", isPresented: .constant(captureManager.errorMessage != nil)) {
             Button("OK", role: .cancel) {
                 captureManager.errorMessage = nil
@@ -99,7 +97,7 @@ struct SystemAudioCaptureView: View {
                     Image(systemName: "arrow.right")
                 }
                 .font(.headline)
-                .foregroundColor(.white)
+                .foregroundColor(.black)
                 .padding()
                 .frame(maxWidth: 300)
                 .background(
@@ -109,7 +107,7 @@ struct SystemAudioCaptureView: View {
                         endPoint: .trailing
                     )
                 )
-                .cornerRadius(DesignTokens.cornerRadiusCard)
+                .cornerRadius(9)
             }
             .buttonStyle(.plain)
 
@@ -119,7 +117,7 @@ struct SystemAudioCaptureView: View {
         }
         .padding(32)
         .background(CardBackground(isSelected: false))
-        .cornerRadius(DesignTokens.cornerRadiusCard)
+        .cornerRadius(9)
     }
 
     // MARK: - Capture Controls View
@@ -197,19 +195,19 @@ struct SystemAudioCaptureView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(CardBackground(isSelected: false))
-                .cornerRadius(DesignTokens.cornerRadiusCard)
+                .cornerRadius(9)
             }
             .disabled(captureManager.captureState != .idle)
         }
         .padding()
         .background(CardBackground(isSelected: false))
-        .cornerRadius(DesignTokens.cornerRadiusCard)
+        .cornerRadius(9)
     }
 
     private func aiEnhancementSettings(enhancementService: AIEnhancementService) -> some View {
         VStack(spacing: 16) {
             HStack(spacing: 16) {
-                Toggle("AI Enhancement", isOn: $isEnhancementEnabled)
+                Toggle("Text enhancement", isOn: $isEnhancementEnabled)
                     .toggleStyle(.switch)
                     .onChange(of: isEnhancementEnabled) { oldValue, newValue in
                         enhancementService.isEnhancementEnabled = newValue
@@ -302,22 +300,23 @@ struct SystemAudioCaptureView: View {
                 if captureManager.captureState == .idle {
                     Button(action: {
                         Task {
-                            await captureManager.startCapture()
+                            await captureManager.startCapture(whisperState: whisperState)
                         }
                     }) {
                         HStack {
                             Image(systemName: "record.circle")
                                 .font(.system(size: 18, weight: .semibold))
-                            Text("Start Recording")
+                            Text("Start recording")
                         }
                         .font(.headline)
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 12)
-                        .background(Color.red)
-                        .cornerRadius(DesignTokens.cornerRadiusCard)
+                        .background(Ember.gold)
+                        .cornerRadius(9)
                     }
                     .buttonStyle(.plain)
+                    .disabled(whisperState.currentTranscriptionModel == nil)
                 } else if captureManager.captureState == .recording {
                     Button(action: {
                         captureManager.stopCapture(modelContext: modelContext, whisperState: whisperState)
@@ -325,14 +324,14 @@ struct SystemAudioCaptureView: View {
                         HStack {
                             Image(systemName: "stop.fill")
                                 .font(.system(size: 18, weight: .semibold))
-                            Text("Stop & Transcribe")
+                            Text("Stop and transcribe")
                         }
                         .font(.headline)
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 12)
-                        .background(Color.accentColor)
-                        .cornerRadius(DesignTokens.cornerRadiusCard)
+                        .background(Ember.gold)
+                        .cornerRadius(9)
                     }
                     .buttonStyle(.plain)
 
@@ -348,7 +347,7 @@ struct SystemAudioCaptureView: View {
             }
 
             if captureManager.captureState == .idle {
-                Text("Record audio from YouTube, Zoom, podcasts, or any other application")
+                Text("Only record audio you have permission to capture.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -357,7 +356,7 @@ struct SystemAudioCaptureView: View {
         .padding()
         .frame(maxWidth: .infinity)
         .background(CardBackground(isSelected: false))
-        .cornerRadius(DesignTokens.cornerRadiusCard)
+        .cornerRadius(9)
     }
 
     // MARK: - Helpers

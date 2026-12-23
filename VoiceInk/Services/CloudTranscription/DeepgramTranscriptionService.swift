@@ -22,9 +22,8 @@ class DeepgramTranscriptionService {
         }
         
         if !(200...299).contains(httpResponse.statusCode) {
-            let errorMessage = String(data: data, encoding: .utf8) ?? "No error message"
-            logger.error("Deepgram API request failed with status \(httpResponse.statusCode): \(errorMessage, privacy: .public)")
-            throw CloudTranscriptionError.apiRequestFailed(statusCode: httpResponse.statusCode, message: errorMessage)
+            logger.error("Deepgram API request failed with status \(httpResponse.statusCode)")
+            throw CloudTranscriptionError.apiRequestFailed(statusCode: httpResponse.statusCode)
         }
         
         do {

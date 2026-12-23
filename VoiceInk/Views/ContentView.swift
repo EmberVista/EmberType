@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 import KeyboardShortcuts
 
-// ViewType enum with all cases
+// Stable route names are also used by the menu bar and file open notifications.
 enum ViewType: String, CaseIterable, Identifiable {
     case metrics = "Dashboard"
     case transcribeAudio = "Transcribe Audio"
@@ -14,25 +14,39 @@ enum ViewType: String, CaseIterable, Identifiable {
     case permissions = "Permissions"
     case audioInput = "Audio Input"
     case dictionary = "Dictionary"
+    case shortcuts = "Shortcuts"
     case settings = "Settings"
+    case usage = "Usage"
     case license = "EmberType Pro"
 
     var id: String { rawValue }
-
+    var title: String {
+        switch self {
+        case .metrics: "Home"
+        case .transcribeAudio: "Transcribe file"
+        case .systemAudio: "System audio"
+        case .models: "Speech models"
+        case .enhancement: "Text enhancement"
+        case .audioInput: "Audio input"
+        default: rawValue
+        }
+    }
     var icon: String {
         switch self {
-        case .metrics: return "gauge.medium"
-        case .transcribeAudio: return "waveform.circle.fill"
-        case .systemAudio: return "speaker.wave.2.fill"
-        case .history: return "doc.text.fill"
-        case .models: return "brain.head.profile"
-        case .enhancement: return "wand.and.stars"
-        case .powerMode: return "sparkles.square.fill.on.square"
-        case .permissions: return "shield.fill"
-        case .audioInput: return "mic.fill"
-        case .dictionary: return "character.book.closed.fill"
-        case .settings: return "gearshape.fill"
-        case .license: return "checkmark.seal.fill"
+        case .metrics: "house"
+        case .transcribeAudio: "doc.badge.plus"
+        case .systemAudio: "speaker.wave.2"
+        case .history: "clock.arrow.circlepath"
+        case .models: "waveform"
+        case .enhancement: "wand.and.stars"
+        case .powerMode: "sparkles.square.fill.on.square"
+        case .permissions: "shield"
+        case .audioInput: "mic"
+        case .dictionary: "book"
+        case .shortcuts: "keyboard"
+        case .settings: "gearshape"
+        case .license: "checkmark.seal"
+        case .usage: "chart.bar"
         }
     }
 }
@@ -40,7 +54,6 @@ enum ViewType: String, CaseIterable, Identifiable {
 struct VisualEffectView: NSViewRepresentable {
     let material: NSVisualEffectView.Material
     let blendingMode: NSVisualEffectView.BlendingMode
-
     func makeNSView(context: Context) -> NSVisualEffectView {
         let visualEffectView = NSVisualEffectView()
         visualEffectView.material = material
@@ -48,7 +61,6 @@ struct VisualEffectView: NSViewRepresentable {
         visualEffectView.state = .active
         return visualEffectView
     }
-
     func updateNSView(_ visualEffectView: NSVisualEffectView, context: Context) {
         visualEffectView.material = material
         visualEffectView.blendingMode = blendingMode
@@ -56,191 +68,189 @@ struct VisualEffectView: NSViewRepresentable {
 }
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var whisperState: WhisperState
-    @EnvironmentObject private var hotkeyManager: HotkeyManager
-    @AppStorage("powerModeUIFlag") private var powerModeUIFlag = false
-    @State private var selectedView: ViewType? = .metrics
-    let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-    @EnvironmentObject private var licenseViewModel: LicenseViewModel
+    @EnvironmentObject private var license: LicenseViewModel
+    @AppStorage("EmberCompactSidebar") private var compact = false
+    @State private var selectedView: ViewType
+    @State private var historyID: UUID?
     @State private var trialReminderDays: Int?
+    @State private var hovered: ViewType?
 
-    private var visibleViewTypes: [ViewType] {
-        ViewType.allCases.filter { viewType in
-            // Hide Power Mode for simplified EmberType experience
-            if viewType == .powerMode {
-                return false
-            }
-            return true
-        }
+    init(initialView: ViewType = .metrics) {
+        _selectedView = State(initialValue: initialView)
     }
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $selectedView) {
-                Section {
-                    // App Header
-                    HStack(spacing: 8) {
-                        Image("EmberTypeLogo")
-                            .renderingMode(.original)
-                            .resizable()
-                            .interpolation(.high)
-                            .antialiased(true)
-                            .aspectRatio(contentMode: .fit)
-                            .frame(height: 24)
-
-                        if case .licensed = licenseViewModel.licenseState {
-                            ProBadge()
-                        }
-
-                        Spacer()
-                    }
-                    .padding(.vertical, 4)
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: compact ? 74 : 204)
+                .background(Ember.sidebar.ignoresSafeArea())
+            Rectangle().fill(Ember.line).frame(width: 1).ignoresSafeArea()
+            VStack(spacing: 0) {
+                if let days = trialReminderDays, selectedView == .metrics, license.trialDaysRemaining != nil {
+                    TrialReminderView(daysRemaining: days, onBuy: {
+                        trialReminderDays = nil
+                        go(.license)
+                    }, onLater: { trialReminderDays = nil })
                 }
-
-                ForEach(visibleViewTypes) { viewType in
-                    Section {
-                        if viewType == .history {
-                            Button(action: {
-                                HistoryWindowController.shared.showHistoryWindow(
-                                    modelContainer: modelContext.container,
-                                    whisperState: whisperState
-                                )
-                            }) {
-                                SidebarItemView(viewType: viewType)
-                            }
-                            .buttonStyle(.plain)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                            .listRowSeparator(.hidden)
-                        } else {
-                            NavigationLink(value: viewType) {
-                                SidebarItemView(viewType: viewType)
-                            }
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                            .listRowSeparator(.hidden)
-                        }
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationTitle("EmberType")
-            .navigationSplitViewColumnWidth(210)
-        } detail: {
-            if let selectedView = selectedView {
-                detailView(for: selectedView)
+                detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationTitle(selectedView.rawValue)
-            } else {
-                Text("Select a view")
-                    .foregroundColor(.secondary)
             }
+            .background(Ember.page.ignoresSafeArea())
         }
-        .navigationSplitViewStyle(.balanced)
-        .frame(width: 950)
-        .frame(minHeight: 730)
-        .onAppear(perform: showTrialReminderIfDue)
+        .tint(Ember.ink)
+        .frame(minWidth: 900, idealWidth: 982, maxWidth: .infinity, minHeight: 618, idealHeight: 738, maxHeight: .infinity)
+        .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            showTrialReminderIfDue()
+            refresh()
         }
-        .sheet(isPresented: Binding(
-            get: { trialReminderDays != nil },
-            set: { if !$0 { trialReminderDays = nil } }
-        )) {
-            TrialReminderView(
-                daysRemaining: trialReminderDays ?? TrialReminderRules.maxDaysRemaining,
-                onBuy: {
-                    licenseViewModel.openPurchaseLink(source: .trialReminder)
-                    trialReminderDays = nil
-                },
-                onLater: { trialReminderDays = nil }
-            )
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+            if license.trialDaysRemaining != nil { license.refreshLicenseState() }
+        }
+        .onChange(of: license.showActivation, initial: true) { _, requested in
+            if requested { go(.license); license.showActivation = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToDestination)) { notification in
-            if let destination = notification.userInfo?["destination"] as? String {
-                switch destination {
-                case "Settings":
-                    selectedView = .settings
-                case "AI Models":
-                    selectedView = .models
-                case "EmberType Pro":
-                    selectedView = .license
-                case "History":
-                    HistoryWindowController.shared.showHistoryWindow(
-                        modelContainer: modelContext.container,
-                        whisperState: whisperState
-                    )
-                case "Permissions":
-                    selectedView = .permissions
-                case "Enhancement":
-                    selectedView = .enhancement
-                case "Transcribe Audio":
-                    selectedView = .transcribeAudio
-                case "Power Mode":
-                    selectedView = .powerMode
-                default:
-                    break
-                }
+            if let name = notification.userInfo?["destination"] as? String, let route = ViewType(rawValue: name) {
+                go(route)
             }
         }
     }
 
-    /// Never during a recording, so dictation is not interrupted.
-    private func showTrialReminderIfDue() {
-        guard trialReminderDays == nil, whisperState.recordingState == .idle,
-              licenseViewModel.takeTrialReminderIfDue() else { return }
-        trialReminderDays = licenseViewModel.trialDaysRemaining
+    private func go(_ route: ViewType) {
+        if route != .history { historyID = nil }
+        selectedView = route
+    }
+
+    private func refresh() {
+        license.refreshLicenseState()
+        if license.consumeCheckoutReturn() || license.showActivation { go(.license) }
+        guard selectedView == .metrics, trialReminderDays == nil, whisperState.recordingState == .idle,
+              license.trialDaysRemaining != nil, license.takeTrialReminderIfDue() else { return }
+        trialReminderDays = license.trialDaysRemaining
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                if !compact {
+                    Button { go(.metrics) } label: {
+                        EmberWordmark(width: license.licenseState == .licensed ? 100 : 116)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("EmberType Home")
+                    if license.licenseState == .licensed { ProBadge() }
+                }
+                Spacer(minLength: 0)
+                Button { compact.toggle() } label: {
+                    Image(systemName: "sidebar.left").foregroundStyle(Ember.secondary).font(.system(size: 14))
+                }
+                .buttonStyle(EmberButtonStyle(kind: .quiet))
+                .help(compact ? "Expand sidebar" : "Collapse sidebar")
+                .accessibilityLabel(compact ? "Expand sidebar" : "Collapse sidebar")
+                .keyboardShortcut("s", modifiers: [.command, .control])
+                if compact { Spacer(minLength: 0) }
+            }
+            .padding(.leading, compact ? 0 : 5)
+            .frame(height: 58)
+            VStack(spacing: 3) {
+                item(.metrics).keyboardShortcut("1")
+                item(.history).keyboardShortcut("2")
+                item(.transcribeAudio).keyboardShortcut("3")
+                item(.systemAudio).keyboardShortcut("4")
+            }
+            Group {
+                if compact { Divider().padding(.horizontal, 10) }
+                else {
+                    Text("Customize").font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Ember.secondary).padding(.leading, 10)
+                }
+            }
+            .padding(.top, 23).padding(.bottom, 8)
+            VStack(spacing: 3) {
+                item(.models).keyboardShortcut("5")
+                item(.dictionary)
+                item(.enhancement)
+            }
+            Spacer(minLength: 12)
+            VStack(spacing: 3) {
+                item(.shortcuts)
+                item(.settings)
+                Divider().padding(.vertical, 6).padding(.horizontal, 4)
+                item(.license)
+            }
+            .padding(.bottom, 13)
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private var licenseTitle: String {
+        switch license.licenseState {
+        case .licensed: "License"
+        case .trial: "Upgrade"
+        case .trialExpired: "Unlock Pro"
+        case .notStarted: "Trial & license"
+        default: "Activate"
+        }
+    }
+
+    private func item(_ route: ViewType) -> some View {
+        let title = route == .license ? licenseTitle : route.title
+        let selected = selectedView == route || (route == .settings && [.audioInput, .permissions, .powerMode].contains(selectedView))
+        let accent = selected || (route == .license && license.licenseState != .licensed)
+        return Button {
+            go(route)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selected && route == .metrics ? "house.fill" : route.icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 20)
+                    .foregroundStyle(accent ? Ember.ink : Ember.secondary)
+                if !compact {
+                    Text(title).lineLimit(1).font(.system(size: 13.5, weight: selected ? .semibold : .regular))
+                    Spacer(minLength: 0)
+                    if route == .license, let days = license.trialDaysRemaining {
+                        Text(days == 1 ? "< 1 day" : "\(days)d left")
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Ember.secondary)
+                    }
+                }
+            }
+            .foregroundStyle(accent ? Ember.ink : .primary)
+            .padding(.horizontal, compact ? 0 : 10)
+            .frame(maxWidth: .infinity, minHeight: 37)
+            .background(selected ? Ember.selection : hovered == route ? Color.primary.opacity(0.055) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { over in
+            if over { hovered = route } else if hovered == route { hovered = nil }
+        }
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
-    private func detailView(for viewType: ViewType) -> some View {
-        switch viewType {
+    private var detail: some View {
+        switch selectedView {
         case .metrics:
-            MetricsView()
-        case .models:
-            ModelManagementView(whisperState: whisperState)
-        case .enhancement:
-            EnhancementSettingsView()
-        case .transcribeAudio:
-            AudioTranscribeView()
-        case .systemAudio:
-            SystemAudioCaptureView()
-        case .history:
-            Text("History")
-                .foregroundColor(.secondary)
-        case .audioInput:
-            AudioInputSettingsView()
-        case .dictionary:
-            DictionarySettingsView(whisperPrompt: whisperState.whisperPrompt)
-        case .powerMode:
-            PowerModeView()
-        case .settings:
-            SettingsView()
-                .environmentObject(whisperState)
-        case .license:
-            LicenseManagementView()
-        case .permissions:
-            PermissionsView()
+            DictationHome(navigate: go) { id in
+                historyID = id
+                go(.history)
+            }
+        case .models: ModelManagementView(whisperState: whisperState)
+        case .enhancement: EnhancementSettingsView()
+        case .transcribeAudio: AudioTranscribeView()
+        case .systemAudio: SystemAudioCaptureView()
+        case .history: TranscriptionHistoryView(initialID: historyID, embedded: true)
+        case .audioInput: AudioInputSettingsView()
+        case .dictionary: DictionarySettingsView(whisperPrompt: whisperState.whisperPrompt)
+        case .powerMode: PowerModeView()
+        case .settings: SettingsView()
+        case .shortcuts: SettingsView(shortcutsOnly: true)
+        case .license: LicenseManagementView { go(.metrics) }
+        case .permissions: PermissionsView()
+        case .usage: MetricsView()
         }
     }
 }
-
-private struct SidebarItemView: View {
-    let viewType: ViewType
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: viewType.icon)
-                .font(.system(size: 18, weight: .medium))
-                .frame(width: 24, height: 24)
-
-            Text(viewType.rawValue)
-                .font(.system(size: 14, weight: .medium))
-
-            Spacer()
-        }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 2)
-    }
-}
-

@@ -66,8 +66,10 @@ class MiniRecorderShortcutManager: ObservableObject {
     }
 
     private func setupVisibilityObserver() {
-        visibilityTask = Task { @MainActor in
-            for await isVisible in whisperState.$isMiniRecorderVisible.values {
+        let visibility = whisperState.$isMiniRecorderVisible.values
+        visibilityTask = Task { @MainActor [weak self] in
+            for await isVisible in visibility {
+                guard let self, !Task.isCancelled else { break }
                 if isVisible {
                     activateEscapeShortcut()
                     activateCancelShortcut()
@@ -115,11 +117,11 @@ class MiniRecorderShortcutManager: ObservableObject {
                         type: .info,
                         duration: self.escSecondPressThreshold
                     )
+                    self.escapeTimeoutTask?.cancel()
                     self.escapeTimeoutTask = Task { [weak self] in
                         try? await Task.sleep(nanoseconds: UInt64((self?.escSecondPressThreshold ?? 1.5) * 1_000_000_000))
-                        await MainActor.run {
-                            self?.escFirstPressTime = nil
-                        }
+                        guard !Task.isCancelled else { return }
+                        self?.escFirstPressTime = nil
                     }
                 }
             }
@@ -294,14 +296,13 @@ class MiniRecorderShortcutManager: ObservableObject {
         KeyboardShortcuts.setShortcut(nil, for: .toggleEnhancement)
     }
     
-    deinit {
+    isolated deinit {
         visibilityTask?.cancel()
         NotificationCenter.default.removeObserver(self)
-        Task { @MainActor in
-            deactivateEscapeShortcut()
-            deactivateCancelShortcut()
-            removeEnhancementShortcut()
-            removePowerModeShortcuts()
-        }
+        deactivateEscapeShortcut()
+        deactivateCancelShortcut()
+        removeEnhancementShortcut()
+        removePromptShortcuts()
+        removePowerModeShortcuts()
     }
 } 
